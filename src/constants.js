@@ -45,6 +45,9 @@ export const KNOWN_SUBTYPES = [
   'Engageto', 'Engageto Recharge', 'Engageto Renewal', 'Customization Charges', 'Set-Up Fee', 'Instalment'
 ];
 
+// Labels offered for a proforma's deduction line; 'Others' asks for the wording.
+export const ADJUSTMENT_OPTIONS = ['Discount', 'Credit Note for access payments', 'Others'];
+
 export const PAYMENT_MODES = [
   { value: 'UPI', label: 'UPI' },
   { value: 'NEFT', label: 'NEFT' },

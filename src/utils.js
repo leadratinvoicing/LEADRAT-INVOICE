@@ -353,6 +353,22 @@ export function round2(n) {
   return Math.round((+n || 0) * 100) / 100;
 }
 
+/**
+ * A proforma's deduction line — a discount, a credit note or any other amount
+ * under a label typed by hand. It prints under the totals and lowers the Total
+ * Amount Due; the item total and the GST on it are left untouched.
+ */
+export function adjustmentOf(d) {
+  const amount = d && d.docType === 'proforma' ? Math.max(0, round2(d.adjustmentAmount)) : 0;
+  const label = amount > 0 ? (String(d.adjustmentLabel || '').trim() || 'Discount') : '';
+  return { label, amount };
+}
+
+/** What a proforma asks the client to pay once its deduction is taken off. */
+export function payableOf(d) {
+  return Math.max(0, round2(round2(d.totalAmount) - adjustmentOf(d).amount));
+}
+
 /** Tax invoices raised from a proforma — a proforma may be invoiced in parts. */
 export function invoicesForProforma(invoices, proformaId) {
   if (!proformaId) return [];

@@ -4,7 +4,7 @@ import {
 } from 'docx';
 import { saveAs } from 'file-saver';
 import { LOGO_DATA_URI } from './logo';
-import { documentItemBreakdown, fmtDate, isUaeBranch, numberToWords } from './utils';
+import { adjustmentOf, documentItemBreakdown, fmtDate, isUaeBranch, numberToWords, payableOf } from './utils';
 import {
   NOTE_ELECTRONIC, PROFORMA_NOTES, RUN_FONT, buildFilename, dataUriBytes, fmtMoneyDocx, titleCase
 } from './docxShared';
@@ -383,10 +383,11 @@ export async function generateDocx(d, company) {
     RP([R('Account Type: ', { bold: true }), R(bank.type)])
   ];
 
+  const adj = adjustmentOf(d);
   let dueLabelText, dueValueText;
   if (isProforma) {
     dueLabelText = 'Total Amount Due';
-    dueValueText = money(d.totalAmount);
+    dueValueText = money(payableOf(d));
   } else {
     dueLabelText = 'Amount Due After Payment';
     if (d.status === 'due') {
@@ -398,23 +399,32 @@ export async function generateDocx(d, company) {
   }
   const bankCols = [LEFT_W, Math.round(RIGHT_W * 0.55), RIGHT_W - Math.round(RIGHT_W * 0.55)];
 
-  const bankRow = new TableRow({
-    children: [
-      cell({ width: bankCols[0], children: bankChildren }),
-      cell({
-        width: bankCols[1], vAlign: VerticalAlign.CENTER,
-        children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 0 }, children: [R(dueLabelText, { bold: true })] })]
-      }),
-      cell({
-        width: bankCols[2], vAlign: VerticalAlign.CENTER,
-        children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 0 }, children: [R(dueValueText, { bold: true, raw: true })] })]
-      })
-    ]
+  const centeredCell = (width, run) => cell({
+    width, vAlign: VerticalAlign.CENTER,
+    children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 0 }, children: [run] })]
   });
+  const dueCells = [
+    centeredCell(bankCols[1], R(dueLabelText, { bold: true })),
+    centeredCell(bankCols[2], R(dueValueText, { bold: true, raw: true }))
+  ];
+  // With a deduction the bank cell spans two rows: the deduction, then the
+  // total it lowers.
+  const bankRows = adj.amount > 0
+    ? [
+      new TableRow({
+        children: [
+          cell({ width: bankCols[0], rowSpan: 2, children: bankChildren }),
+          centeredCell(bankCols[1], R(adj.label, { bold: true, raw: true })),
+          centeredCell(bankCols[2], R(money(adj.amount), { bold: true, raw: true }))
+        ]
+      }),
+      new TableRow({ children: dueCells })
+    ]
+    : [new TableRow({ children: [cell({ width: bankCols[0], children: bankChildren }), ...dueCells] })];
   const bankTable = new Table({
     width: { size: TOTAL_WIDTH, type: WidthType.DXA },
     columnWidths: bankCols,
-    rows: [bankRow]
+    rows: bankRows
   });
 
   // ---------- FULL-WIDTH FOOTER ROWS ----------
@@ -430,7 +440,7 @@ export async function generateDocx(d, company) {
   }
   const wordsLabel = isProforma ? 'Amount Due in Words: ' : 'Amount Paid in Words: ';
   footerRows.push(fullRow([
-    RP([R(wordsLabel, { bold: true }), R(numberToWords(d.totalAmount))])
+    RP([R(wordsLabel, { bold: true }), R(numberToWords(isProforma ? payableOf(d) : d.totalAmount))])
   ]));
   // A proforma carries a numbered Notes block; a tax invoice keeps the one line.
   // Every note is raw — title-casing would turn "Section 194J" into "Section 194j".

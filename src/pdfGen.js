@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { APTOS_NARROW_BOLD, APTOS_NARROW_REGULAR } from './fonts/aptosNarrow';
 import { DUBAI_LOGO_DATA_URI, LOGO_DATA_URI } from './logo';
-import { aedToWords, documentItemBreakdown, fmtDate, isUaeBranch, numberToWords } from './utils';
+import { adjustmentOf, aedToWords, documentItemBreakdown, fmtDate, isUaeBranch, numberToWords, payableOf } from './utils';
 import {
   NOTE_ELECTRONIC, PROFORMA_NOTES, buildFilename, fmtMoneyAed, fmtMoneyDocx, titleCase
 } from './docxShared';
@@ -431,10 +431,11 @@ function buildIndiaPdf(doc, d, co, bank) {
     para([T('Account Type: ', { bold: true }), T(bank.type)], { size: SZ.body })
   ]);
 
+  const adj = adjustmentOf(d);
   let dueLabelText, dueValueText;
   if (isProforma) {
     dueLabelText = 'Total Amount Due';
-    dueValueText = money(d.totalAmount);
+    dueValueText = money(payableOf(d));
   } else {
     dueLabelText = 'Amount Due After Payment';
     if (d.status === 'due') {
@@ -446,11 +447,17 @@ function buildIndiaPdf(doc, d, co, bank) {
     }
   }
   const bankMid = Math.round(RIGHT_W * 0.55);
-  r.row([
-    bankCell,
-    centered(dueLabelText, { bold: true }),
-    centered(dueValueText, { bold: true, raw: true })
-  ], [LEFT_W, bankMid, RIGHT_W - bankMid]);
+  const bankCols = [LEFT_W, bankMid, RIGHT_W - bankMid];
+  const dueRow = [centered(dueLabelText, { bold: true }), centered(dueValueText, { bold: true, raw: true })];
+  if (adj.amount > 0) {
+    // The deduction sits above the total it lowers, beside the bank details.
+    r.splitRow(bankCell, [
+      [centered(adj.label, { bold: true, raw: true }), centered(money(adj.amount), { bold: true, raw: true })],
+      dueRow
+    ], bankCols);
+  } else {
+    r.row([bankCell, ...dueRow], bankCols);
+  }
   r.gap();
 
   /* ---------- footer ---------- */
@@ -460,7 +467,7 @@ function buildIndiaPdf(doc, d, co, bank) {
   }
   footerRows.push([
     T(isProforma ? 'Amount Due in Words: ' : 'Amount Paid in Words: ', { bold: true }),
-    T(numberToWords(d.totalAmount))
+    T(numberToWords(isProforma ? payableOf(d) : d.totalAmount))
   ]);
   // Proforma: a numbered Notes block in one cell. Tax invoice: the single line.
   // Raw text throughout so "Section 194J" is not title-cased into "194j".

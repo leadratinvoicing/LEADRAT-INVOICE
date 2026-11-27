@@ -3,7 +3,7 @@ import { useApp } from '../AppContext';
 import Modal from './Modal';
 import SearchableSelect from './SearchableSelect';
 import {
-  BRANCH_GST_STATE_CODE, BRANCHES, KNOWN_SUBTYPES, NO_LICENSE_SUBTYPES,
+  ADJUSTMENT_OPTIONS, BRANCH_GST_STATE_CODE, BRANCHES, KNOWN_SUBTYPES, NO_LICENSE_SUBTYPES,
   PAYMENT_MODES, SUBTYPE_OPTIONS, VALIDITY_OPTIONS
 } from '../constants';
 import {
@@ -94,6 +94,10 @@ export default function InvoiceModal({
   const [outstanding, setOutstanding] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [proformaDueDate, setProformaDueDate] = useState('');
+  // Optional deduction on a proforma (discount, credit note, or a typed label).
+  const [adjType, setAdjType] = useState('');
+  const [adjOther, setAdjOther] = useState('');
+  const [adjAmount, setAdjAmount] = useState('');
   const [badField, setBadField] = useState(null);
   const [saving, setSaving] = useState(false);
 
@@ -180,6 +184,12 @@ export default function InvoiceModal({
       setOutstanding(out === undefined || out === null || out === '' ? '' : String(out));
       setDueDate(dateToInput(d.dueDate));
       setProformaDueDate(dateToInput(d.dueDate));
+      const adjAmt = d.docType === 'proforma' ? (+d.adjustmentAmount || 0) : 0;
+      const adjLabel = String(d.adjustmentLabel || '').trim();
+      const preset = ADJUSTMENT_OPTIONS.includes(adjLabel) && adjLabel !== 'Others';
+      setAdjType(adjAmt > 0 ? (preset ? adjLabel : 'Others') : '');
+      setAdjOther(adjAmt > 0 && !preset ? adjLabel : '');
+      setAdjAmount(adjAmt > 0 ? String(adjAmt) : '');
     } else {
       const today = new Date().toISOString().slice(0, 10);
       setDocType(initialDocType || 'invoice');
@@ -198,6 +208,7 @@ export default function InvoiceModal({
       setPayMode(initialDocType === 'proforma' ? 'NEFT' : 'UPI');
       setStatus(initialDocType === 'proforma' ? 'due' : 'paid');
       setOutstanding(''); setDueDate(''); setProformaDueDate('');
+      setAdjType(''); setAdjOther(''); setAdjAmount('');
     }
   }, [open, editingDoc, prefillDoc, initialDocType]);
 
@@ -290,6 +301,8 @@ export default function InvoiceModal({
      "Payments Cleared" means the total came in, by definition. */
   const totalVal = parseFloat(calc.total) || 0;
   const outstandingVal = (isProforma || status !== 'due') ? 0 : Math.max(0, round2(outstanding));
+  const adjActive = isProforma && !isDubai && !!adjType;
+  const adjVal = adjActive ? round2(adjAmount) : 0;
   const receivedVal = isProforma ? 0 : (status === 'due' ? Math.max(0, round2(totalVal - outstandingVal)) : totalVal);
 
   // Live reconciliation figures for the proforma this invoice is raised against.
@@ -465,6 +478,11 @@ export default function InvoiceModal({
     }
     if (isProforma) {
       if (!proformaDueDate) return fail('frmProformaDueDate', 'Payment due date is required');
+      if (adjActive) {
+        if (adjType === 'Others' && !adjOther.trim()) return fail('frmAdjOther', 'Please specify the deduction');
+        if (!(adjVal > 0)) return fail('frmAdjAmount', 'Enter the deduction amount');
+        if (adjVal > totalVal + MONEY_EPS) return fail('frmAdjAmount', 'Deduction cannot exceed the total amount');
+      }
     } else {
       if (!payMode) return fail('frmPayMode', 'Payment mode is required');
       if (status === 'due') {
@@ -548,6 +566,9 @@ export default function InvoiceModal({
       receivedAmount: receivedVal,
       amountDueOutstanding: outstandingVal,
       dueDate: isProforma ? proformaDueDate : dueDate,
+      // Printed as its own line; lowers the Total Amount Due, not the item total.
+      adjustmentLabel: adjActive ? (adjType === 'Others' ? adjOther.trim() : adjType) : '',
+      adjustmentAmount: adjActive ? adjVal : 0,
       // Set when this tax invoice reconciles a proforma — the link that moves the
       // invoiced amount out of the proforma's pending payments.
       sourceProformaId: (sourceDoc && sourceDoc.sourceProformaId) || null,
@@ -1033,6 +1054,35 @@ export default function InvoiceModal({
               value={proformaDueDate} onChange={(e) => { setProformaDueDate(e.target.value); setBadField(null); }} />
             <div className="password-hint">Date by which payment is expected on this proforma</div>
           </div>
+        </div>
+      )}
+
+      {isProforma && !isDubai && (
+        <div className="form-grid">
+          <div className="form-group">
+            <label className="form-label">Discount / Deduction</label>
+            <select className="form-input" value={adjType} onChange={(e) => { setAdjType(e.target.value); setBadField(null); }}>
+              <option value="">None</option>
+              {ADJUSTMENT_OPTIONS.map((o) => <option key={o} value={o}>{o === 'Others' ? 'Others (please specify)' : o}</option>)}
+            </select>
+          </div>
+          {adjType === 'Others' && (
+            <div className="form-group">
+              <label className="form-label">Please Specify <span className="req">*</span></label>
+              <input ref={bind('frmAdjOther')} type="text" className={cls('frmAdjOther')} placeholder="e.g. Advance adjusted"
+                value={adjOther} onChange={(e) => { setAdjOther(e.target.value); setBadField(null); }} />
+            </div>
+          )}
+          {adjType && (
+            <div className="form-group">
+              <label className="form-label">Deduction Amount <span className="req">*</span></label>
+              <input ref={bind('frmAdjAmount')} type="number" step="0.01" min="0" className={cls('frmAdjAmount')}
+                placeholder="0.00" value={adjAmount} onChange={(e) => { setAdjAmount(e.target.value); setBadField(null); }} />
+              <div className="password-hint">
+                Total Amount Due on the proforma: {money(Math.max(0, round2(totalVal - adjVal)))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </>
