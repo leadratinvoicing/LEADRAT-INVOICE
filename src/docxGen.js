@@ -180,7 +180,7 @@ export async function generateDocx(d, company) {
   let rightAmountDueLabel, rightAmountDueValue, rightDueDateValue;
   if (isProforma) {
     rightAmountDueLabel = 'Amount Due:';
-    rightAmountDueValue = money(d.totalAmount);
+    rightAmountDueValue = money(payableOf(d));
     rightDueDateValue = fmtDate(d.dueDate || d.invoiceDate);
   } else if (d.status === 'due') {
     rightAmountDueLabel = 'Amount Due:';

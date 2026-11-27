@@ -330,7 +330,7 @@ function buildIndiaPdf(doc, d, co, bank) {
 
   let amountDueValue, dueDateValue;
   if (isProforma) {
-    amountDueValue = money(d.totalAmount);
+    amountDueValue = money(payableOf(d));
     dueDateValue = fmtDate(d.dueDate || d.invoiceDate);
   } else if (d.status === 'due') {
     const outstanding = (d.amountDueOutstanding !== undefined && d.amountDueOutstanding !== null && d.amountDueOutstanding !== '')
