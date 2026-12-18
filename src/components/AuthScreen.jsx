@@ -156,9 +156,9 @@ export default function AuthScreen() {
         branchAccess: 'all',
         // Self-signups start narrow — an admin widens the scope deliberately.
         dataScope: 'own',
-        permissions: stateRef.current.deptPermissions[department]
+        permissions: withoutInvoiceWriting(stateRef.current.deptPermissions[department]
           ? deepClone(stateRef.current.deptPermissions[department])
-          : deepClone(MINIMAL_PERMISSIONS),
+          : deepClone(MINIMAL_PERMISSIONS)),
         createdAt: new Date().toISOString()
       };
 
@@ -265,6 +265,14 @@ export default function AuthScreen() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /**
+   * A self-signup never starts able to create or edit tax invoices, whatever
+   * its department's defaults say — an admin grants that deliberately.
+   */
+  function withoutInvoiceWriting(perms) {
+    return { ...perms, invoices: { ...(perms.invoices || {}), create: false, edit: false } };
   }
 
   function buildFallbackProfile(email, displayName, provider) {
