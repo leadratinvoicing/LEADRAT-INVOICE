@@ -18,6 +18,10 @@ export default function UserModal({ open, user, onClose, onSave }) {
   const [roleId, setRoleId] = useState('');
   const [permissionsSource, setPermissionsSource] = useState('custom');
   const [dataScope, setDataScope] = useState('all');
+  // Set once the admin changes the role or any permission in this form. A
+  // change of access opens the person up to all records — including everything
+  // raised before their account existed — instead of only their own.
+  const [accessChanged, setAccessChanged] = useState(false);
   const [mustChangePassword, setMustChangePassword] = useState(false);
   const [perms, setPerms] = useState({});
   const [saving, setSaving] = useState(false);
@@ -34,6 +38,7 @@ export default function UserModal({ open, user, onClose, onSave }) {
     setRoleId(user.roleId || '');
     setPermissionsSource(user.roleId && user.permissionsSource !== 'custom' ? 'role' : 'custom');
     setDataScope(user.dataScope === 'own' ? 'own' : 'all');
+    setAccessChanged(false);
     setMustChangePassword(!!user.mustChangePassword);
     setPerms(deepClone(user.permissions || getDefaultPermissionsForDept(user.department || 'Sales')));
   }, [open, user, getDefaultPermissionsForDept]);
@@ -44,14 +49,25 @@ export default function UserModal({ open, user, onClose, onSave }) {
   // A role in force owns the grid and the scope; "custom" hands both back.
   const usingRole = permissionsSource === 'role' && !!selectedRole;
   const shownPerms = usingRole ? (selectedRole.permissions || {}) : perms;
-  const shownScope = usingRole && selectedRole.dataScope ? selectedRole.dataScope : dataScope;
+  // The role sets the scope only until the person has a scope of their own:
+  // one chosen here, or the "All records" a change of access gives them.
+  const scopeFromRole = usingRole && !!selectedRole.dataScope && !user.dataScopeOverride && !accessChanged;
+  const shownScope = scopeFromRole ? selectedRole.dataScope : dataScope;
 
-  const togglePerm = (modKey, act, checked) =>
+  function accessWasChanged() {
+    setAccessChanged(true);
+    setDataScope('all');
+  }
+
+  const togglePerm = (modKey, act, checked) => {
     setPerms((p) => ({ ...p, [modKey]: { ...(p[modKey] || {}), [act]: checked } }));
+    accessWasChanged();
+  };
 
   function applyDeptDefaults() {
     setPerms(getDefaultPermissionsForDept(department));
     setPermissionsSource('custom');
+    accessWasChanged();
     showToast('Loaded default permissions for ' + department);
   }
 
@@ -59,6 +75,7 @@ export default function UserModal({ open, user, onClose, onSave }) {
   function detachFromRole() {
     if (selectedRole) setPerms(deepClone(selectedRole.permissions || {}));
     setPermissionsSource('custom');
+    accessWasChanged();
   }
 
   async function sendReset() {
@@ -95,6 +112,9 @@ export default function UserModal({ open, user, onClose, onSave }) {
         // detaching later leaves the user with the access they had.
         permissions: usingRole ? deepClone(selectedRole.permissions || {}) : perms,
         dataScope: shownScope,
+        // While a role is in force, true means the scope above is this
+        // person's own and is no longer taken from the role.
+        dataScopeOverride: usingRole && !scopeFromRole,
         mustChangePassword,
         updatedAt: new Date().toISOString()
       });
@@ -163,14 +183,15 @@ export default function UserModal({ open, user, onClose, onSave }) {
         </div>
         <div className="form-group">
           <label className="form-label">Data Scope</label>
-          <select className="form-input" value={shownScope} disabled={usingRole && !!selectedRole.dataScope}
-            style={usingRole && selectedRole.dataScope ? { background: '#F3F4F6', cursor: 'not-allowed' } : undefined}
-            onChange={(e) => setDataScope(e.target.value)}>
+          <select className="form-input" value={shownScope}
+            onChange={(e) => { setDataScope(e.target.value); setAccessChanged(true); }}>
             {DATA_SCOPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
           <div className="password-hint">
-            {usingRole && selectedRole.dataScope
-              ? 'Set by the "' + selectedRole.name + '" role.'
+            {scopeFromRole
+              ? 'Set by the "' + selectedRole.name + '" role. Changing the role or permissions switches this to All records.'
+              : accessChanged && shownScope === 'all'
+              ? 'Access changed — this person now sees all records in their branches, including older ones.'
               : shownScope === 'own'
               ? 'Sees only the invoices, proformas and clients they raised or were assigned.'
               : 'Sees everything in the branches above.'}
@@ -185,13 +206,8 @@ export default function UserModal({ open, user, onClose, onSave }) {
         <select className="form-input" value={roleId} onChange={(e) => {
           const id = e.target.value;
           setRoleId(id);
-          if (id) {
-            const r = roles.find((x) => x.id === id);
-            setPermissionsSource('role');
-            if (r && r.dataScope) setDataScope(r.dataScope);
-          } else {
-            setPermissionsSource('custom');
-          }
+          setPermissionsSource(id ? 'role' : 'custom');
+          accessWasChanged();
         }}>
           <option value="">-- No role (custom permissions) --</option>
           {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -205,7 +221,10 @@ export default function UserModal({ open, user, onClose, onSave }) {
         <div className="checkbox-row" style={{ marginBottom: 12 }}>
           <input
             id="umCustomPerms" type="checkbox" checked={permissionsSource === 'custom'}
-            onChange={(e) => (e.target.checked ? detachFromRole() : setPermissionsSource('role'))}
+            onChange={(e) => {
+              if (e.target.checked) detachFromRole();
+              else { setPermissionsSource('role'); accessWasChanged(); }
+            }}
           />
           <label htmlFor="umCustomPerms">Override the role with custom permissions for this user</label>
         </div>

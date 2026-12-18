@@ -634,7 +634,8 @@ export function effectivePermissions(user, roles) {
  */
 export function effectiveDataScope(user, roles) {
   if (!user || user.role === 'admin') return 'all';
-  if (user.roleId && user.permissionsSource !== 'custom') {
+  // A scope set on the person (see UserModal) wins over the role's.
+  if (user.roleId && user.permissionsSource !== 'custom' && !user.dataScopeOverride) {
     const role = (roles || []).find((r) => r.id === user.roleId);
     if (role && role.dataScope) return role.dataScope === 'all' ? 'all' : 'own';
   }
