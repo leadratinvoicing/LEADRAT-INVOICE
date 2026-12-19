@@ -2,8 +2,8 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../AppContext';
 import { BRANCHES } from '../constants';
 import {
-  assigneeLabel, branchLabel, dataScopeOf, filterByDateRange, fmtDate, fmtMoneyForRegion, MONEY_EPS,
-  isUaeBranch, parseDateValue, pendingOf, proformaState, receivedOf, regionOf, sameEmail, statusBadgeOf, visibleDocsFor
+  adjustmentOf, assigneeLabel, branchLabel, dataScopeOf, filterByDateRange, fmtDate, fmtMoneyForRegion, MONEY_EPS,
+  isUaeBranch, parseDateValue, payableOf, pendingOf, proformaState, receivedOf, regionOf, sameEmail, statusBadgeOf, visibleDocsFor
 } from '../utils';
 import ColumnPicker, { loadColumnPrefs } from './ColumnPicker';
 import ExportMenu from './ExportMenu';
@@ -236,6 +236,15 @@ export default function InvoiceListPage({
 
   // Headline figures for whatever the filters currently select.
   const rangeTotal = list.reduce((acc, d) => acc + (+d.totalAmount || 0), 0);
+  const rangeActive = !!(range.from || range.to);
+  const sumOf = (fn) => list.reduce((acc, d) => acc + (+fn(d) || 0), 0);
+  const rangeDeduction = isInvoice ? 0 : sumOf((d) => adjustmentOf(d).amount);
+  const rangeNet = isInvoice ? rangeTotal : sumOf(payableOf);
+  const rangeReceived = isInvoice
+    ? sumOf(receivedOf)
+    : sumOf((d) => proformaState(d, invoices).received);
+  const rangePending = sumOf((d) => pendingOf(d, invoices));
+  const totalsMoney = (n) => fmtMoneyForRegion(n, regionOf(branch));
 
   return (
     <div className="page show">
@@ -326,6 +335,39 @@ export default function InvoiceListPage({
         noun={(isInvoice ? 'tax invoice' : 'proforma') + (list.length === 1 ? '' : 's') +
           ' raised · ' + fmtMoneyForRegion(rangeTotal, regionOf(branch)) + ' billed'}
       />
+
+      {rangeActive && (
+        <div className="range-totals">
+          <div className="range-total">
+            <span>{isInvoice ? 'Invoices' : 'Proformas'}</span>
+            <strong>{list.length}</strong>
+          </div>
+          <div className="range-total">
+            <span>Total Value</span>
+            <strong>{totalsMoney(rangeTotal)}</strong>
+          </div>
+          {rangeDeduction > MONEY_EPS && (
+            <>
+              <div className="range-total">
+                <span>Discounts / Deductions</span>
+                <strong>− {totalsMoney(rangeDeduction)}</strong>
+              </div>
+              <div className="range-total">
+                <span>Net Amount Due</span>
+                <strong>{totalsMoney(rangeNet)}</strong>
+              </div>
+            </>
+          )}
+          <div className="range-total good">
+            <span>Received</span>
+            <strong>{totalsMoney(rangeReceived)}</strong>
+          </div>
+          <div className="range-total warn">
+            <span>Pending</span>
+            <strong>{totalsMoney(rangePending)}</strong>
+          </div>
+        </div>
+      )}
 
       <div className="table-wrap">
         <table>
