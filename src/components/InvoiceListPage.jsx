@@ -254,10 +254,10 @@ export default function InvoiceListPage({
       pending: sumOf((d) => pendingOf(d, invoices)),
       money: (n) => fmtMoneyForRegion(n, r.key)
     };
-  }).filter((r) => r.count > 0);
-  const billedText = regionTotals.length
-    ? regionTotals.map((r) => r.money(r.total)).join(' + ')
-    : fmtMoneyForRegion(0, regionOf(branch));
+  });
+  const billedText = regionTotals
+    .map((r) => (r.key === 'india' ? 'INR' : 'AED') + ': ' + r.count + ' · ' + r.money(r.total))
+    .join('  |  ');
 
   return (
     <div className="page show">
@@ -346,7 +346,7 @@ export default function InvoiceListPage({
         label="Invoice date"
         count={list.length}
         noun={(isInvoice ? 'tax invoice' : 'proforma') + (list.length === 1 ? '' : 's') +
-          ' raised · ' + billedText + ' billed'}
+          ' raised · ' + billedText}
       />
 
       {rangeActive && regionTotals.map((r) => (
