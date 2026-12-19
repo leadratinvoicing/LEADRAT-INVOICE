@@ -430,6 +430,9 @@ tr.client-docs-row>td{padding:0;background:#F9FAFB;border-bottom:2px solid var(-
   .tour-arrow{display:none}
 }
 .range-totals{display:flex;flex-wrap:wrap;gap:10px;margin:-4px 0 14px}
+.range-totals+.range-totals{margin-top:-6px}
+.range-total.region{background:var(--brand-light);border-color:#BFE7E1}
+.range-total.region strong{color:var(--brand-dark)}
 .range-total{flex:1 1 150px;background:#fff;border:1px solid var(--border);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:4px}
 .range-total span{font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:0.4px}
 .range-total strong{font-size:14px;color:var(--text)}

@@ -234,17 +234,30 @@ export default function InvoiceListPage({
   // How many documents of this type the user can see in total, for the chip.
   const allForType = visibleDocsFor(invoices, currentUser).filter((d) => d.docType === docType).length;
 
-  // Headline figures for whatever the filters currently select.
-  const rangeTotal = list.reduce((acc, d) => acc + (+d.totalAmount || 0), 0);
+  // Headline figures for whatever the filters currently select, kept apart per
+  // currency so rupees and dirhams are never added together.
   const rangeActive = !!(range.from || range.to);
-  const sumOf = (fn) => list.reduce((acc, d) => acc + (+fn(d) || 0), 0);
-  const rangeDeduction = isInvoice ? 0 : sumOf((d) => adjustmentOf(d).amount);
-  const rangeNet = isInvoice ? rangeTotal : sumOf(payableOf);
-  const rangeReceived = isInvoice
-    ? sumOf(receivedOf)
-    : sumOf((d) => proformaState(d, invoices).received);
-  const rangePending = sumOf((d) => pendingOf(d, invoices));
-  const totalsMoney = (n) => fmtMoneyForRegion(n, regionOf(branch));
+  const regionTotals = [
+    { key: 'india', label: '🇮🇳 India · INR' },
+    { key: 'dubai', label: '🇦🇪 Dubai · AED' }
+  ].map((r) => {
+    const docs = list.filter((d) => regionOf(d.branch) === r.key);
+    const sumOf = (fn) => docs.reduce((acc, d) => acc + (+fn(d) || 0), 0);
+    const total = sumOf((d) => d.totalAmount);
+    return {
+      ...r,
+      count: docs.length,
+      total,
+      deduction: isInvoice ? 0 : sumOf((d) => adjustmentOf(d).amount),
+      net: isInvoice ? total : sumOf(payableOf),
+      received: isInvoice ? sumOf(receivedOf) : sumOf((d) => proformaState(d, invoices).received),
+      pending: sumOf((d) => pendingOf(d, invoices)),
+      money: (n) => fmtMoneyForRegion(n, r.key)
+    };
+  }).filter((r) => r.count > 0);
+  const billedText = regionTotals.length
+    ? regionTotals.map((r) => r.money(r.total)).join(' + ')
+    : fmtMoneyForRegion(0, regionOf(branch));
 
   return (
     <div className="page show">
@@ -333,41 +346,41 @@ export default function InvoiceListPage({
         label="Invoice date"
         count={list.length}
         noun={(isInvoice ? 'tax invoice' : 'proforma') + (list.length === 1 ? '' : 's') +
-          ' raised · ' + fmtMoneyForRegion(rangeTotal, regionOf(branch)) + ' billed'}
+          ' raised · ' + billedText + ' billed'}
       />
 
-      {rangeActive && (
-        <div className="range-totals">
-          <div className="range-total">
-            <span>{isInvoice ? 'Invoices' : 'Proformas'}</span>
-            <strong>{list.length}</strong>
+      {rangeActive && regionTotals.map((r) => (
+        <div className="range-totals" key={r.key}>
+          <div className="range-total region">
+            <span>{r.label}</span>
+            <strong>{r.count} {isInvoice ? 'invoice' : 'proforma'}{r.count === 1 ? '' : 's'}</strong>
           </div>
           <div className="range-total">
             <span>Total Value</span>
-            <strong>{totalsMoney(rangeTotal)}</strong>
+            <strong>{r.money(r.total)}</strong>
           </div>
-          {rangeDeduction > MONEY_EPS && (
+          {r.deduction > MONEY_EPS && (
             <>
               <div className="range-total">
                 <span>Discounts / Deductions</span>
-                <strong>− {totalsMoney(rangeDeduction)}</strong>
+                <strong>− {r.money(r.deduction)}</strong>
               </div>
               <div className="range-total">
                 <span>Net Amount Due</span>
-                <strong>{totalsMoney(rangeNet)}</strong>
+                <strong>{r.money(r.net)}</strong>
               </div>
             </>
           )}
           <div className="range-total good">
             <span>Received</span>
-            <strong>{totalsMoney(rangeReceived)}</strong>
+            <strong>{r.money(r.received)}</strong>
           </div>
           <div className="range-total warn">
             <span>Pending</span>
-            <strong>{totalsMoney(rangePending)}</strong>
+            <strong>{r.money(r.pending)}</strong>
           </div>
         </div>
-      )}
+      ))}
 
       <div className="table-wrap">
         <table>
