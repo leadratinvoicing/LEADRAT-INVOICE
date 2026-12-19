@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../AppContext';
-import { BRANCHES } from '../constants';
+import { BRANCHES, SUBTYPE_OPTIONS } from '../constants';
 import {
   adjustmentOf, assigneeLabel, branchLabel, dataScopeOf, filterByDateRange, fmtDate, fmtMoneyForRegion, MONEY_EPS,
   isUaeBranch, parseDateValue, payableOf, pendingOf, proformaState, receivedOf, regionOf, sameEmail, statusBadgeOf, visibleDocsFor
@@ -10,6 +10,23 @@ import ExportMenu from './ExportMenu';
 import DateRangeFilter from './DateRangeFilter';
 import { PdfIcon, WordIcon } from './FileIcons';
 import SortableTh, { sortRows, useSort } from './SortableTh';
+
+/** Every line item of a document; older documents carry only top-level fields. */
+function itemsOf(d) {
+  return Array.isArray(d.items) && d.items.length ? d.items : [d];
+}
+
+/**
+ * The line shown in the Description column. A document with several items
+ * shows its renewal line first, since that is what the deal is about.
+ */
+function mainItemOf(d) {
+  const items = itemsOf(d);
+  const sub = (it) => String(it.subType || '').trim().toLowerCase();
+  return items.find((it) => sub(it) === 'renewal') ||
+    items.find((it) => sub(it).includes('renewal')) ||
+    items[0];
+}
 
 /**
  * The branch filter also offers the two regions, so a dashboard card opened from
@@ -32,6 +49,7 @@ export default function InvoiceListPage({
   const [range, setRange] = useState({ from: '', to: '' });
   // 'mine' / 'assigned' narrow further inside whatever the user can already see.
   const [ownership, setOwnership] = useState('');
+  const [descFilter, setDescFilter] = useState('');
   // Set when the Clients page deep-links into this list for one client.
   const [clientFilter, setClientFilter] = useState(initialClientId || '');
   // Newest first by default, matching how the list behaved before sorting existed.
@@ -54,7 +72,7 @@ export default function InvoiceListPage({
     clientGstin: (d) => d.clientGstin || '',
     branch: (d) => branchLabel(d.branch),
     invoiceDate: (d) => parseDateValue(d.invoiceDate),
-    description: (d) => (d.description || '') + (d.subType ? ' ' + d.subType : ''),
+    description: (d) => { const m = mainItemOf(d); return (m.description || '') + (m.subType ? ' ' + m.subType : ''); },
     totalAmount: (d) => +d.totalAmount || 0,
     pending: (d) => pendingOf(d, invoices),
     status: (d) => statusBadgeOf(d, invoices).label,
@@ -102,12 +120,17 @@ export default function InvoiceListPage({
       {
         key: 'description',
         label: 'Description',
-        render: (d) => (
-          <td>
-            {d.description || ''}{' '}
-            {d.subType && <span style={{ color: 'var(--muted)', fontSize: 9.1 }}>({d.subType})</span>}
-          </td>
-        )
+        render: (d) => {
+          const m = mainItemOf(d);
+          const more = itemsOf(d).length - 1;
+          return (
+            <td title={more > 0 ? itemsOf(d).map((it) => (it.description || '') + (it.subType ? ' (' + it.subType + ')' : '')).join('\n') : undefined}>
+              {m.description || ''}{' '}
+              {m.subType && <span style={{ color: 'var(--muted)', fontSize: 9.1 }}>({m.subType})</span>}
+              {more > 0 && <div style={{ color: 'var(--muted)', fontSize: 8.3 }}>+{more} more item{more === 1 ? '' : 's'}</div>}
+            </td>
+          );
+        }
       },
       { key: 'totalAmount', label: 'Total', render: (d, ctx) => <td><strong>{ctx.money(d.totalAmount)}</strong></td> },
       {
@@ -196,6 +219,18 @@ export default function InvoiceListPage({
   useEffect(() => { setBranch(initialRegion || ''); }, [initialRegion]);
   useEffect(() => { setClientFilter(initialClientId || ''); }, [initialClientId]);
 
+  // Description choices: the standard sub-types plus any others already used.
+  const descOptions = useMemo(() => {
+    const used = new Set();
+    for (const d of visibleDocsFor(invoices, currentUser)) {
+      if (d.docType !== docType) continue;
+      for (const it of itemsOf(d)) if ((it.subType || '').trim()) used.add(it.subType.trim());
+    }
+    const known = SUBTYPE_OPTIONS.filter((o) => o !== 'Others' && used.has(o));
+    const extra = [...used].filter((o) => !SUBTYPE_OPTIONS.includes(o)).sort();
+    return [...known, ...extra];
+  }, [invoices, currentUser, docType]);
+
   const s = search.toLowerCase();
   // Start from the documents this user is allowed to see (based on branchAccess)
   let list = visibleDocsFor(invoices, currentUser).filter((d) => d.docType === docType);
@@ -225,6 +260,7 @@ export default function InvoiceListPage({
     list = list.filter((d) => d.clientId === clientFilter ||
       (!d.clientId && namedKey && (d.clientName || '').trim().toLowerCase() === namedKey));
   }
+  if (descFilter) list = list.filter((d) => itemsOf(d).some((it) => (it.subType || '').trim() === descFilter));
   if (ownership === 'mine') list = list.filter((d) => sameEmail(d.createdByEmail, currentUser && currentUser.email));
   else if (ownership === 'assigned') list = list.filter((d) => sameEmail(d.assignedTo, currentUser && currentUser.email));
   else if (ownership === 'unassigned') list = list.filter((d) => !d.assignedTo);
@@ -308,6 +344,10 @@ export default function InvoiceListPage({
         <select className="form-input" value={branch} onChange={(e) => setBranch(e.target.value)}>
           <option value="">All Branches</option>
           {BRANCH_FILTERS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
+        </select>
+        <select className="form-input" value={descFilter} onChange={(e) => setDescFilter(e.target.value)}>
+          <option value="">All Descriptions</option>
+          {descOptions.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
         <select className="form-input" value={ownership} onChange={(e) => setOwnership(e.target.value)}>
           <option value="">Anyone</option>
