@@ -301,7 +301,7 @@ export default function InvoiceModal({
      "Payments Cleared" means the total came in, by definition. */
   const totalVal = parseFloat(calc.total) || 0;
   const outstandingVal = (isProforma || status !== 'due') ? 0 : Math.max(0, round2(outstanding));
-  const adjActive = isProforma && !isDubai && !!adjType;
+  const adjActive = isProforma && !!adjType;
   const adjVal = adjActive ? round2(adjAmount) : 0;
   const receivedVal = isProforma ? 0 : (status === 'due' ? Math.max(0, round2(totalVal - outstandingVal)) : totalVal);
 
@@ -1057,7 +1057,7 @@ export default function InvoiceModal({
         </div>
       )}
 
-      {isProforma && !isDubai && (
+      {isProforma && (
         <div className="form-grid">
           <div className="form-group">
             <label className="form-label">Discount / Deduction</label>

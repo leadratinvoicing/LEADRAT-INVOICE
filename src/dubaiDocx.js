@@ -4,7 +4,7 @@ import {
 } from 'docx';
 import { saveAs } from 'file-saver';
 import { DUBAI_LOGO_DATA_URI } from './logo';
-import { aedToWords, fmtDate } from './utils';
+import { adjustmentOf, aedToWords, fmtDate, payableOf } from './utils';
 import { RUN_FONT, buildFilename, dataUriBytes, fmtMoneyAed, titleCase } from './docxShared';
 
 /* =====================================================================
@@ -187,6 +187,17 @@ export async function generateDubaiDocx(d, isProforma, co, bank) {
   const vatAmt = (+d.igst) || ((+d.cgst || 0) + (+d.sgst || 0)) || (netTotal * 0.05);
   const grandTotal = (+d.totalAmount) || (netTotal + vatAmt);
 
+  // A proforma's discount / deduction prints under the total, then what is due.
+  const adj = isProforma ? adjustmentOf(d) : { amount: 0 };
+  const dueTotal = isProforma ? payableOf(d) : grandTotal;
+  const hasAdj = adj.amount > 0;
+  const pairRow = (label, value) => new TableRow({
+    children: [
+      cell({ width: MID_W, children: [aligned([R(label, { bold: true, raw: true })])] }),
+      cell({ width: RIGHT_W, children: [aligned([R(value, { bold: true, raw: true })])] })
+    ]
+  });
+
   const fullRow = (children) => new TableRow({ children: [cell({ width: TOTAL_WIDTH, colSpan: 3, children })] });
 
   const bottomTable = new Table({
@@ -195,7 +206,7 @@ export async function generateDubaiDocx(d, isProforma, co, bank) {
     rows: [
       new TableRow({
         children: [
-          cell({ width: LEFT_W, rowSpan: 2, vAlign: VerticalAlign.TOP, children: bankChildren }),
+          cell({ width: LEFT_W, rowSpan: hasAdj ? 4 : 2, vAlign: VerticalAlign.TOP, children: bankChildren }),
           cell({ width: MID_W, children: [aligned([R('VAT @ 5%', { bold: true, upper: true })])] }),
           cell({ width: RIGHT_W, children: [aligned([R(money(vatAmt), { bold: true, raw: true })])] })
         ]
@@ -206,8 +217,12 @@ export async function generateDubaiDocx(d, isProforma, co, bank) {
           cell({ width: RIGHT_W, children: [aligned([R(money(grandTotal), { bold: true, raw: true })])] })
         ]
       }),
+      ...(hasAdj ? [
+        pairRow(adj.label, '- ' + money(adj.amount)),
+        pairRow('Total Amount Due', money(dueTotal))
+      ] : []),
       fullRow([RP([R('Payment Mode: ', { bold: true }), R(d.paymentMode || 'Bank Transfer', { raw: true })])]),
-      fullRow([RP([R(isProforma ? 'Amount Due in Words: ' : 'Amount Paid in Words: ', { bold: true }), R(aedToWords(grandTotal), { raw: true })])]),
+      fullRow([RP([R(isProforma ? 'Amount Due in Words: ' : 'Amount Paid in Words: ', { bold: true }), R(aedToWords(dueTotal), { raw: true })])]),
       fullRow([RP([R('Note: ', { bold: true }), R('Electronically Generated Invoice No Signature Necessary.')])]),
       fullRow([RP([R('Terms & Conditions: ', { bold: true }), R('Clear payment within 15 days of receiving this invoice. There will be a 1.5% interest charge per month on late invoices. (Ignore If invoice is already cleared)')])])
     ]

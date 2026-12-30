@@ -605,14 +605,24 @@ function buildDubaiPdf(doc, d, co, bank) {
     para([T('Account Name: ', { bold: true }), T(bank.accName || 'DHINWA SOLUTIONS TRADING LLC', { raw: true })], { size: SZ.body })
   ]);
 
-  r.splitRow(bankCell, [
+  // A proforma's discount / deduction prints under the total, then what is due.
+  const adj = isProforma ? adjustmentOf(d) : { amount: 0 };
+  const dueTotal = isProforma ? payableOf(d) : grandTotal;
+  const totalRows = [
     [centered('VAT @ 5%', { bold: true, upper: true }), centered(money(vatAmt), { bold: true, raw: true })],
     [centered('Total Amount', { bold: true }), centered(money(grandTotal), { bold: true, raw: true })]
-  ], COLS);
+  ];
+  if (adj.amount > 0) {
+    totalRows.push(
+      [centered(adj.label, { bold: true, raw: true }), centered('- ' + money(adj.amount), { bold: true, raw: true })],
+      [centered('Total Amount Due', { bold: true }), centered(money(dueTotal), { bold: true, raw: true })]
+    );
+  }
+  r.splitRow(bankCell, totalRows, COLS);
 
   const footerRows = [
     [T('Payment Mode: ', { bold: true }), T(d.paymentMode || 'Bank Transfer', { raw: true })],
-    [T(isProforma ? 'Amount Due in Words: ' : 'Amount Paid in Words: ', { bold: true }), T(aedToWords(grandTotal), { raw: true })],
+    [T(isProforma ? 'Amount Due in Words: ' : 'Amount Paid in Words: ', { bold: true }), T(aedToWords(dueTotal), { raw: true })],
     [T('Note: ', { bold: true }), T('Electronically Generated Invoice No Signature Necessary.')],
     [T('Terms & Conditions: ', { bold: true }), T('Clear payment within 15 days of receiving this invoice. There will be a 1.5% interest charge per month on late invoices. (Ignore If invoice is already cleared)')]
   ];
