@@ -582,6 +582,19 @@ export default function InvoiceModal({
     if (saving) return;
     const doc = buildDocFromForm();
     if (!doc) return;
+    // India tax invoice: a payment date equal to the invoice date is often left
+    // at its default by mistake, so ask before the invoice is created.
+    if (!isProforma && !isDubai && !isEditing && invoiceDate) {
+      const sameDay = items.some((it) => it.paymentDate && it.paymentDate === invoiceDate);
+      if (sameDay) {
+        const shown = invoiceDate.split('-').reverse().join('/');
+        const ok = window.confirm(
+          'Payment Date is the same as the Invoice Date (' + shown + ').\n\n' +
+          'Please check the dates. Click OK to create the invoice anyway, or Cancel to go back and change them.'
+        );
+        if (!ok) return;
+      }
+    }
     setSaving(true);
     try {
       await onSave(doc, downloadAs, (field) => setBadField(field));
