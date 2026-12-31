@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { APTOS_NARROW_BOLD, APTOS_NARROW_REGULAR } from './fonts/aptosNarrow';
 import { DUBAI_LOGO_DATA_URI, LOGO_DATA_URI } from './logo';
-import { adjustmentOf, aedToWords, documentItemBreakdown, fmtDate, isUaeBranch, numberToWords, payableOf } from './utils';
+import { adjustmentOf, aedToWords, documentItemBreakdown, fmtDate, isUaeBranch, earliestPayDate, numberToWords, payableOf } from './utils';
 import {
   NOTE_ELECTRONIC, PROFORMA_NOTES, buildFilename, fmtMoneyAed, fmtMoneyDocx, titleCase
 } from './docxShared';
@@ -332,7 +332,7 @@ function buildIndiaPdf(doc, d, co, bank) {
   let amountDueValue, dueDateValue;
   if (isProforma) {
     amountDueValue = money(payableOf(d));
-    dueDateValue = fmtDate(d.dueDate || d.invoiceDate);
+    dueDateValue = fmtDate(earliestPayDate(d));
   } else if (d.status === 'due') {
     const outstanding = (d.amountDueOutstanding !== undefined && d.amountDueOutstanding !== null && d.amountDueOutstanding !== '')
       ? d.amountDueOutstanding : d.totalAmount;
@@ -369,7 +369,7 @@ function buildIndiaPdf(doc, d, co, bank) {
       const gst = (it.cgst || 0) + (it.sgst || 0) + (it.igst || 0);
       r.row([
         centered(it.fullDescription || (it.description + (it.subType ? ' ' + it.subType : '')), { size }),
-        centered(fmtDate(d.dueDate || d.invoiceDate), { size, raw: true }),
+        centered(fmtDate(it.paymentDate || d.dueDate || d.invoiceDate), { size, raw: true }),
         centered(it.noOfLicense || '', { size }),
         centered(it.validity || '', { size }),
         centered(money(it.netAmount), { size, raw: true }),
@@ -507,7 +507,7 @@ function buildIndiaPdf(doc, d, co, bank) {
 function dubaiPayDate(d, isProforma) {
   const firstItemPayDate = d.items && d.items[0] && d.items[0].paymentDate;
   return isProforma
-    ? (d.dueDate || d.invoiceDate)
+    ? earliestPayDate(d)
     : (d.paymentDate || firstItemPayDate || d.invoiceDate);
 }
 
@@ -576,19 +576,34 @@ function buildDubaiPdf(doc, d, co, bank) {
     netAmount: +d.netAmount || 0
   }];
 
-  const itemCols = fractions([0.44, 0.16, 0.16]);
+  // Each line shows its net, its VAT and its total, as on the India layout.
+  const perItem = documentItemBreakdown({ ...d, items: itemRows }).items;
+  const itemCols = fractions([0.22, 0.13, 0.11, 0.11, 0.15, 0.12]);
   const size = SZ.proformaItem;
   r.row(
-    ['DESCRIPTION', 'NO OF LICENSE', 'VALIDITY', 'NET AMOUNT'].map((h) => centered(h, { bold: true, upper: true, size })),
+    ['DESCRIPTION', isProforma ? 'PAYMENT DUE DATE' : 'PAYMENT DATE', 'NO OF LICENSE', 'VALIDITY', 'NET AMOUNT', 'VAT @ 5%', 'TOTAL AMOUNT']
+      .map((h) => centered(h, { bold: true, upper: true, size })),
     itemCols
   );
-  for (const it of itemRows) {
+  for (const it of perItem) {
     r.row([
       centered(it.fullDescription || (it.description + (it.subType ? ' ' + it.subType : '')), { size }),
+      centered(fmtDate(it.paymentDate || d.dueDate || d.invoiceDate), { size, raw: true }),
       centered(it.noOfLicense || '', { size }),
       centered(it.validity || '', { size }),
-      centered(money(it.netAmount), { size, raw: true })
+      centered(money(it.netAmount), { size, raw: true }),
+      centered(money((it.cgst || 0) + (it.sgst || 0) + (it.igst || 0)), { size, raw: true }),
+      centered(money(it.lineTotal), { size, raw: true })
     ], itemCols);
+  }
+  if (perItem.length > 1) {
+    const sumOf = (fn) => perItem.reduce((s, it) => s + fn(it), 0);
+    r.row([
+      cellOf([para([T('Total:', { bold: true })], { size, align: 'right' })], { valign: 'middle' }),
+      centered(money(sumOf((it) => +it.netAmount || 0)), { bold: true, size, raw: true }),
+      centered(money(sumOf((it) => (it.cgst || 0) + (it.sgst || 0) + (it.igst || 0))), { bold: true, size, raw: true }),
+      centered(money(sumOf((it) => +it.lineTotal || 0)), { bold: true, size, raw: true })
+    ], [itemCols[0] + itemCols[1] + itemCols[2] + itemCols[3], itemCols[4], itemCols[5], itemCols[6]]);
   }
   r.gap();
 

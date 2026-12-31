@@ -4,7 +4,7 @@ import {
 } from 'docx';
 import { saveAs } from 'file-saver';
 import { LOGO_DATA_URI } from './logo';
-import { adjustmentOf, documentItemBreakdown, fmtDate, isUaeBranch, numberToWords, payableOf } from './utils';
+import { adjustmentOf, documentItemBreakdown, fmtDate, isUaeBranch, earliestPayDate, numberToWords, payableOf } from './utils';
 import {
   NOTE_ELECTRONIC, PROFORMA_NOTES, RUN_FONT, buildFilename, dataUriBytes, fmtMoneyDocx, titleCase
 } from './docxShared';
@@ -182,7 +182,7 @@ export async function generateDocx(d, company) {
   if (isProforma) {
     rightAmountDueLabel = 'Amount Due:';
     rightAmountDueValue = money(payableOf(d));
-    rightDueDateValue = fmtDate(d.dueDate || d.invoiceDate);
+    rightDueDateValue = fmtDate(earliestPayDate(d));
   } else if (d.status === 'due') {
     rightAmountDueLabel = 'Amount Due:';
     const outstanding = (d.amountDueOutstanding !== undefined && d.amountDueOutstanding !== null && d.amountDueOutstanding !== '') ? d.amountDueOutstanding : d.totalAmount;
@@ -263,7 +263,7 @@ export async function generateDocx(d, company) {
       const totalGst = (it.cgst || 0) + (it.sgst || 0) + (it.igst || 0);
       const valLabels = [
         (it.fullDescription || (it.description + (it.subType ? ' ' + it.subType : ''))),
-        fmtDate(d.dueDate || d.invoiceDate),
+        fmtDate(it.paymentDate || d.dueDate || d.invoiceDate),
         it.noOfLicense || '',
         it.validity || '',
         money(it.netAmount),

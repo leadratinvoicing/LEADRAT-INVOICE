@@ -201,6 +201,21 @@ export function isClosedUaeYear(branch, date) {
   return fyStartYear(branch, date) < fyStartYear(branch, null);
 }
 
+/**
+ * A proforma's due date: the earliest payment date among its items — the first
+ * instalment is due first. Falls back to the stored due date, then the
+ * invoice date.
+ */
+export function earliestPayDate(d) {
+  const rows = (d && Array.isArray(d.items) && d.items.length) ? d.items : [d || {}];
+  let best = null;
+  for (const it of rows) {
+    const t = parseDateValue(it.paymentDate);
+    if (t !== null && (best === null || t < best.t)) best = { t, v: it.paymentDate };
+  }
+  return best ? best.v : ((d && (d.dueDate || d.invoiceDate)) || '');
+}
+
 export function dateToInput(s) {
   if (!s) return '';
   if (s.includes('-') && s.length === 10) return s;

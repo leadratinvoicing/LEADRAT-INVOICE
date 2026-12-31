@@ -36,6 +36,11 @@ function blankItem() {
  * licence count and validity belong to that invoice, not this line — both
  * fields are locked and printed blank.
  */
+/** "Additional User" runs alongside the existing plan, so its validity is always "Current". */
+function isCurrentOnly(subType) {
+  return subType === 'Additional User';
+}
+
 function isBalanceOnly(subType) {
   return NO_LICENSE_SUBTYPES.includes(subType);
 }
@@ -114,6 +119,8 @@ export default function InvoiceModal({
 
   const isProforma = docType === 'proforma';
   const isEditing = !!editingDoc;
+  // Earliest item payment date — the proforma's due date (YYYY-MM-DD).
+  const proformaDuePay = items.reduce((best, it) => (it.paymentDate && (!best || it.paymentDate < best) ? it.paymentDate : best), '');
   // Converting a proforma seeds a brand-new tax invoice from it, so the form is
   // populated from a draft while still behaving as a new document.
   const isConverting = !!convertFrom && !isEditing;
@@ -175,7 +182,7 @@ export default function InvoiceModal({
           subTypeOther: isOthers ? src.subType : '',
           paymentDate: dateToInput(src.paymentDate) || '',
           noOfLicense: isBalanceOnly(st) ? '' : (src.noOfLicense || ''),
-          validity: isBalanceOnly(st) ? '' : adaptValidity(src.validity),
+          validity: isBalanceOnly(st) ? '' : (isCurrentOnly(st) ? 'Current' : adaptValidity(src.validity)),
           totalAmount: total || ''
         };
       };
@@ -351,7 +358,8 @@ export default function InvoiceModal({
       // locks both; switching back out restores a usable default validity.
       if (field === 'subType') {
         if (isBalanceOnly(value)) { next.noOfLicense = ''; next.validity = ''; }
-        else if (isBalanceOnly(it.subType)) { next.validity = next.validity || '1 Year'; }
+        else if (isCurrentOnly(value)) { next.validity = 'Current'; }
+        else if (isBalanceOnly(it.subType) || isCurrentOnly(it.subType)) { next.validity = (next.validity && next.validity !== 'Current') ? next.validity : '1 Year'; }
       }
       return next;
     }));
@@ -488,7 +496,6 @@ export default function InvoiceModal({
       }
     }
     if (isProforma) {
-      if (!proformaDueDate) return fail('frmProformaDueDate', 'Payment due date is required');
       if (adjActive) {
         if (adjType === 'Others' && !adjOther.trim()) return fail('frmAdjOther', 'Please specify the deduction');
         if (!(adjVal > 0)) return fail('frmAdjAmount', 'Enter the deduction amount');
@@ -522,7 +529,7 @@ export default function InvoiceModal({
         fullDescription: desc + ' ' + st,
         paymentDate: it.paymentDate,
         noOfLicense: balanceOnly ? '' : String(it.noOfLicense || '').trim(),
-        validity: balanceOnly ? '' : it.validity,
+        validity: balanceOnly ? '' : (isCurrentOnly(st) ? 'Current' : it.validity),
         totalAmount: total,
         netAmount: net,
         // The line's own tax, stored so Word and PDF print exactly this.
@@ -576,7 +583,8 @@ export default function InvoiceModal({
       // What the client actually transacted, and the balance still owed on it.
       receivedAmount: receivedVal,
       amountDueOutstanding: outstandingVal,
-      dueDate: isProforma ? proformaDueDate : dueDate,
+      // A proforma is due on its earliest item payment date.
+      dueDate: isProforma ? (proformaDuePay || invoiceDate) : dueDate,
       // Printed as its own line; lowers the Total Amount Due, not the item total.
       adjustmentLabel: adjActive ? (adjType === 'Others' ? adjOther.trim() : adjType) : '',
       adjustmentAmount: adjActive ? adjVal : 0,
@@ -918,6 +926,11 @@ export default function InvoiceModal({
                     <input type="text" className="form-input" value="" disabled readOnly style={lockedFieldStyle} />
                     <div className="password-hint">🔒 Blank on a {it.subType} line</div>
                   </>
+                ) : isCurrentOnly(it.subType) ? (
+                  <>
+                    <input type="text" className="form-input" value="Current" disabled readOnly style={lockedFieldStyle} />
+                    <div className="password-hint">🔒 Always Current on an Additional User line</div>
+                  </>
                 ) : (
                   <select className="form-input" value={it.validity} onChange={(e) => updateItem(idx, 'validity', e.target.value)}>
                     {VALIDITY_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
@@ -1081,13 +1094,9 @@ export default function InvoiceModal({
       )}
 
       {isProforma && (
-        <div className="form-grid">
-          <div className="form-group">
-            <label className="form-label">Payment Due Date <span className="req">*</span></label>
-            <input ref={bind('frmProformaDueDate')} type="date" className={cls('frmProformaDueDate')}
-              value={proformaDueDate} onChange={(e) => { setProformaDueDate(e.target.value); setBadField(null); }} />
-            <div className="password-hint">Date by which payment is expected on this proforma</div>
-          </div>
+        <div className="password-hint" style={{ marginBottom: 10 }}>
+          Due Date on the proforma is the earliest item Payment Date
+          {proformaDuePay ? ' (' + proformaDuePay.split('-').reverse().join('/') + ')' : ''}.
         </div>
       )}
 

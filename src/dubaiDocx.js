@@ -4,7 +4,7 @@ import {
 } from 'docx';
 import { saveAs } from 'file-saver';
 import { DUBAI_LOGO_DATA_URI } from './logo';
-import { adjustmentOf, aedToWords, fmtDate, payableOf } from './utils';
+import { adjustmentOf, aedToWords, documentItemBreakdown, fmtDate, earliestPayDate, payableOf } from './utils';
 import { RUN_FONT, buildFilename, dataUriBytes, fmtMoneyAed, titleCase } from './docxShared';
 
 /* =====================================================================
@@ -73,7 +73,7 @@ export async function generateDubaiDocx(d, isProforma, co, bank) {
   // ignore the payment date entered on the line.
   const firstItemPayDate = d.items && d.items[0] && d.items[0].paymentDate;
   const payDateVal = fmtDate(isProforma
-    ? (d.dueDate || d.invoiceDate)
+    ? earliestPayDate(d)
     : (d.paymentDate || firstItemPayDate || d.invoiceDate));
 
   /* ---------- TABLE 1: Bill From + logo + invoice no/date + Bill To ---------- */
@@ -143,29 +143,42 @@ export async function generateDubaiDocx(d, isProforma, co, bank) {
     netAmount: +d.netAmount || 0
   }];
 
-  const itemsCols = [
-    Math.round(TOTAL_WIDTH * 0.44),
-    Math.round(TOTAL_WIDTH * 0.16),
-    Math.round(TOTAL_WIDTH * 0.16)
-  ];
+  // Each line shows its net, its VAT and its total, as on the India layout.
+  const perItem = documentItemBreakdown({ ...d, items: itemRows }).items;
+  const vatOf = (it) => (it.cgst || 0) + (it.sgst || 0) + (it.igst || 0);
+  const itemsCols = [0.22, 0.13, 0.11, 0.11, 0.15, 0.12].map((f) => Math.round(TOTAL_WIDTH * f));
   itemsCols.push(TOTAL_WIDTH - itemsCols.reduce((s, x) => s + x, 0));
 
   const headRow = new TableRow({
     tableHeader: true,
-    children: ['DESCRIPTION', 'NO OF LICENSE', 'VALIDITY', 'NET AMOUNT'].map((h, i) => cell({
+    children: ['DESCRIPTION', isProforma ? 'PAYMENT DUE DATE' : 'PAYMENT DATE', 'NO OF LICENSE', 'VALIDITY', 'NET AMOUNT', 'VAT @ 5%', 'TOTAL AMOUNT'].map((h, i) => cell({
       width: itemsCols[i],
       children: [aligned([R(h, { bold: true, size: 16, upper: true })])]
     }))
   });
 
-  const dataRows = itemRows.map((it) => new TableRow({
+  const dataRows = perItem.map((it) => new TableRow({
     children: [
       cell({ width: itemsCols[0], children: [aligned([R(it.fullDescription || (it.description + (it.subType ? ' ' + it.subType : '')), { size: 16 })])] }),
-      cell({ width: itemsCols[1], children: [aligned([R(it.noOfLicense || '', { size: 16 })])] }),
-      cell({ width: itemsCols[2], children: [aligned([R(it.validity || '', { size: 16 })])] }),
-      cell({ width: itemsCols[3], children: [aligned([R(money(it.netAmount), { size: 16, raw: true })])] })
+      cell({ width: itemsCols[1], children: [aligned([R(fmtDate(it.paymentDate || d.dueDate || d.invoiceDate), { size: 16, raw: true })])] }),
+      cell({ width: itemsCols[2], children: [aligned([R(it.noOfLicense || '', { size: 16 })])] }),
+      cell({ width: itemsCols[3], children: [aligned([R(it.validity || '', { size: 16 })])] }),
+      cell({ width: itemsCols[4], children: [aligned([R(money(it.netAmount), { size: 16, raw: true })])] }),
+      cell({ width: itemsCols[5], children: [aligned([R(money(vatOf(it)), { size: 16, raw: true })])] }),
+      cell({ width: itemsCols[6], children: [aligned([R(money(it.lineTotal), { size: 16, raw: true })])] })
     ]
   }));
+  if (perItem.length > 1) {
+    const sumOf = (fn) => perItem.reduce((s, it) => s + fn(it), 0);
+    dataRows.push(new TableRow({
+      children: [
+        cell({ width: itemsCols[0] + itemsCols[1] + itemsCols[2] + itemsCols[3], colSpan: 4, children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [R('Total:', { bold: true, size: 16 })] })] }),
+        cell({ width: itemsCols[4], children: [aligned([R(money(sumOf((it) => +it.netAmount || 0)), { bold: true, size: 16, raw: true })])] }),
+        cell({ width: itemsCols[5], children: [aligned([R(money(sumOf(vatOf)), { bold: true, size: 16, raw: true })])] }),
+        cell({ width: itemsCols[6], children: [aligned([R(money(sumOf((it) => +it.lineTotal || 0)), { bold: true, size: 16, raw: true })])] })
+      ]
+    }));
+  }
 
   const itemsTable = new Table({
     width: { size: TOTAL_WIDTH, type: WidthType.DXA },
