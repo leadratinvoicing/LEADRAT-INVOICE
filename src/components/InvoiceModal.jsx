@@ -75,6 +75,8 @@ export default function InvoiceModal({
   // was typed deliberately or simply left as the auto-fill.
   const [suggestedNo, setSuggestedNo] = useState('');
   const [invoiceDate, setInvoiceDate] = useState('');
+  // Set once the person picks the Invoice Date themselves (India tax invoices).
+  const [invoiceDatePicked, setInvoiceDatePicked] = useState(false);
   const [clientId, setClientId] = useState('');
   // Which of the client's GSTINs this document is raised against.
   const [clientGstId, setClientGstId] = useState('');
@@ -210,6 +212,7 @@ export default function InvoiceModal({
       setOutstanding(''); setDueDate(''); setProformaDueDate('');
       setAdjType(''); setAdjOther(''); setAdjAmount('');
     }
+    setInvoiceDatePicked(false);
   }, [open, editingDoc, prefillDoc, initialDocType]);
 
   /* ---------- Invoice number autofill (new documents only) ---------- */
@@ -583,16 +586,13 @@ export default function InvoiceModal({
     const doc = buildDocFromForm();
     if (!doc) return;
     // India tax invoice: a payment date equal to the invoice date is often left
-    // at its default by mistake, so ask before the invoice is created.
-    if (!isProforma && !isDubai && !isEditing && invoiceDate) {
+    // at its default by mistake. Send the person to Invoice Date, and create the
+    // invoice only once they have picked that date themselves.
+    if (!isProforma && !isDubai && !isEditing && invoiceDate && !invoiceDatePicked) {
       const sameDay = items.some((it) => it.paymentDate && it.paymentDate === invoiceDate);
       if (sameDay) {
-        const shown = invoiceDate.split('-').reverse().join('/');
-        const ok = window.confirm(
-          'Payment Date is the same as the Invoice Date (' + shown + ').\n\n' +
-          'Please check the dates. Click OK to create the invoice anyway, or Cancel to go back and change them.'
-        );
-        if (!ok) return;
+        fail('frmInvoiceDate', 'Invoice Date and Payment Date are the same — please select the Invoice Date');
+        return;
       }
     }
     setSaving(true);
@@ -726,7 +726,13 @@ export default function InvoiceModal({
         <div className="form-group">
           <label className="form-label">Invoice Date *</label>
           <input ref={bind('frmInvoiceDate')} type="date" className={cls('frmInvoiceDate')}
-            value={invoiceDate} onChange={(e) => { setInvoiceDate(e.target.value); setBadField(null); }} />
+            value={invoiceDate} onChange={(e) => { setInvoiceDate(e.target.value); setInvoiceDatePicked(true); setBadField(null); }}
+            onClick={() => setInvoiceDatePicked(true)} />
+          {badField === 'frmInvoiceDate' && (
+            <div className="password-hint" style={{ color: 'var(--danger)' }}>
+              Payment Date is the same as this date. Pick the correct Invoice Date to continue.
+            </div>
+          )}
         </div>
       </div>
 

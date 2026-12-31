@@ -15,7 +15,7 @@ import {
   nextAvailableNumber, nextDocNumber, pad, proformaState, receivedOf, regionOf, round2,
   isUaeBranch, sameEmail, seriesConfig, seriesKeyFor, uid, visibleDocsFor
 } from './utils';
-import { advanceCounter, findDuplicateNumber, suggestDocNumber, syncCounters } from './numbering';
+import { advanceCounter, findDuplicateNumber, releaseNumber, suggestDocNumber, syncCounters } from './numbering';
 import { hasMultipleClientGstins } from './clientGst';
 
 import Dashboard from './components/Dashboard';
@@ -239,6 +239,14 @@ export default function MainApp() {
       }));
     }
     await saveInvoices(next);
+    // Free the deleted number straight away for the next document in its series.
+    if (doomed && doomed.invoiceNo) {
+      const n = stateRef.current.numbering;
+      const released = releaseNumber(n, doomed.invoiceNo, doomed.docType, doomed.branch);
+      if (released !== n) {
+        try { await saveNumbering(released); } catch (e) { console.warn('[delete] number not released', e); }
+      }
+    }
     showToast('Deleted');
     if (doomed) {
       logActivity((doomed.docType === 'proforma' ? 'proforma' : 'invoice') + '_deleted', {

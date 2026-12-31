@@ -38,6 +38,12 @@ export function nextFreeNumber(numbering, invoices, seriesKey, startFrom) {
   const cfg = seriesConfig(numbering, seriesKey);
   const used = usedNumberSet(invoices);
   let counter = Math.max(1, parseInt(startFrom, 10) || cfg.next || 1);
+  // A deleted number at the top of the series is offered again: never start
+  // above the number right after the highest one still in use.
+  if (!startFrom) {
+    const highest = highestInSeries(invoices, cfg);
+    if (highest > 0 && highest + 1 < counter) counter = highest + 1;
+  }
   for (let i = 0; i < MAX_SCAN; i++) {
     const candidate = cfg.prefix + pad(counter, cfg.pad) + cfg.suffix;
     if (!used.has(candidate.trim().toLowerCase())) return { counter, number: candidate };
@@ -120,6 +126,18 @@ export function advanceCounter(numbering, invoiceNo, docType, branch) {
   if (seq === null) return numbering;
   if (seq < cfg.next) return numbering;
   return { ...numbering, [cfg.def.nextKey]: seq + 1 };
+}
+
+/**
+ * Hand a deleted document's number back to its series, so the very next new
+ * document in that series is offered it. The suggestion still steps over any
+ * number in use, so numbers after it are never reissued.
+ */
+export function releaseNumber(numbering, invoiceNo, docType, branch) {
+  const cfg = seriesConfig(numbering, seriesKeyFor(docType, branch));
+  const seq = seriesSequence(invoiceNo, cfg);
+  if (seq === null || seq < 1 || seq >= cfg.next) return numbering;
+  return { ...numbering, [cfg.def.nextKey]: seq };
 }
 
 /**
