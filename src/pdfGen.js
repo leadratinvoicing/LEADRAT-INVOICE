@@ -233,7 +233,8 @@ const para = (runs, opts) => ({ runs, ...(opts || {}) });
 function buildPdfDocument(d, company) {
   if (!d) throw new Error('Document not found');
   const isDubai = isUaeBranch(d.branch);
-  const co = company[d.branch] || company.pune;
+  // Abu Dhabi operates from Dubai and prints Dubai's name, TRN and licence.
+  const co = company[d.branch === 'abudhabi' ? 'dubai' : d.branch] || company.pune;
   const bank = isDubai ? (company.dubaiBank || company.bank) : company.bank;
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   registerFonts(doc);

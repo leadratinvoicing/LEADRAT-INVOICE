@@ -28,7 +28,8 @@ export async function generateDocx(d, company) {
 
   const isProforma = d.docType === 'proforma';
   const isDubai = isUaeBranch(d.branch);
-  const co = company[d.branch] || company.pune;
+  // Abu Dhabi operates from Dubai and prints Dubai's name, TRN and licence.
+  const co = company[d.branch === 'abudhabi' ? 'dubai' : d.branch] || company.pune;
   const bank = isDubai ? (company.dubaiBank || company.bank) : company.bank;
   const money = fmtMoneyDocx;
 

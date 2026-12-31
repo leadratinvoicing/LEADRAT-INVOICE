@@ -283,13 +283,13 @@ export function nextAvailableNumber(invoices, prefix, fallbackCounter) {
 
 /** Which of the five series a document belongs to (see NUMBER_SERIES). */
 export function seriesKeyFor(docType, branch) {
-  // Proformas and tax invoices each split India (Pune + Bengaluru) from Dubai.
+  // Proformas and tax invoices each split India (Pune + Bengaluru) from the UAE.
+  // Abu Dhabi has no TRN of its own and operates from Dubai, so it shares
+  // Dubai's series.
   if (docType === 'proforma') {
-    if (branch === 'abudhabi') return 'proformaAbuDhabi';
-    return branch === 'dubai' ? 'proformaDubai' : 'proforma';
+    return isUaeBranch(branch) ? 'proformaDubai' : 'proforma';
   }
-  if (branch === 'abudhabi') return 'abudhabi';
-  if (branch === 'dubai') return 'dubai';
+  if (isUaeBranch(branch)) return 'dubai';
   if (branch === 'bengaluru') return 'bengaluru';
   return 'pune';
 }

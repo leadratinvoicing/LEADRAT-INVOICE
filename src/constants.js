@@ -280,7 +280,7 @@ export const NUMBER_SERIES = [
     prefixKey: 'invPrefixBlu', nextKey: 'nextInvBlu', padKey: 'invPadBlu', suffixKey: 'invSuffixBlu'
   },
   {
-    key: 'dubai', label: 'Dubai Tax Invoice', docType: 'invoice', branch: 'dubai',
+    key: 'dubai', label: 'UAE Tax Invoice (Dubai + Abu Dhabi)', docType: 'invoice', branch: 'dubai',
     prefixKey: 'invPrefixDbx', nextKey: 'nextInvDbx', padKey: 'invPadDbx', suffixKey: 'invSuffixDbx'
   },
   {
@@ -288,7 +288,7 @@ export const NUMBER_SERIES = [
     prefixKey: 'proPrefix', nextKey: 'nextPro', padKey: 'proPad', suffixKey: 'proSuffix'
   },
   {
-    key: 'proformaDubai', label: 'Dubai Proforma Invoice', docType: 'proforma', branch: 'dubai',
+    key: 'proformaDubai', label: 'UAE Proforma Invoice (Dubai + Abu Dhabi)', docType: 'proforma', branch: 'dubai',
     prefixKey: 'proPrefixDbx', nextKey: 'nextProDbx', padKey: 'proPadDbx', suffixKey: 'proSuffixDbx'
   },
   {

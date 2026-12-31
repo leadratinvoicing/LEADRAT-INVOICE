@@ -485,7 +485,7 @@ export default function SettingsPage() {
                 : '📌 Numbering and format are locked. To change these values, please contact the system administrator.'}
             </p>
 
-            {NUMBER_SERIES.map((s) => {
+            {NUMBER_SERIES.filter((s) => s.branch !== 'abudhabi').map((s) => {
               const seriesPrefix = String(numDraft[s.prefixKey] || '').trim();
               const usedCount = seriesPrefix
                 ? invoices.filter((d) => belongsToSeries(d.invoiceNo, seriesPrefix)).length
