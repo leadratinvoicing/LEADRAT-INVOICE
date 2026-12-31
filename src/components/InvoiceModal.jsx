@@ -385,18 +385,18 @@ export default function InvoiceModal({
     if (!reg) return;
     setClientGstId(reg.id);
     setClientGstin(reg.gstin || '');
-    if (reg.address) setClientAddr(reg.address);
+    if (reg.address) setClientAddr(String(reg.address).toUpperCase());
     if (reg.gstin) setGstApplicable('yes');
     setBadField(null);
   }
 
   function fillFromClient(c) {
-    setClientName(c.name);
-    setClientLegalName(distinctLegalName(c.legalName, c.name));
+    setClientName(String(c.name || '').toUpperCase());
+    setClientLegalName(String(distinctLegalName(c.legalName, c.name) || '').toUpperCase());
     // Start on the client’s default GSTIN; the picker below can change it.
     const reg = defaultClientGstin(c);
     setClientGstId(reg ? reg.id : '');
-    setClientAddr((reg && reg.address) || c.address || '');
+    setClientAddr(String((reg && reg.address) || c.address || '').toUpperCase());
     setClientGstin((reg && reg.gstin) || c.gstin || '');
     if ((reg && reg.gstin) || c.gstin) setGstApplicable('yes');
   }
