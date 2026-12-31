@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useApp } from '../AppContext';
 import { BRANCHES, SUBTYPE_OPTIONS } from '../constants';
 import {
-  adjustmentOf, assigneeLabel, branchLabel, dataScopeOf, filterByDateRange, fmtDate, fmtMoneyForRegion, MONEY_EPS,
+  adjustmentOf, assigneeLabel, fyLabelOf, branchLabel, dataScopeOf, filterByDateRange, fmtDate, fmtMoneyForRegion, MONEY_EPS,
   isUaeBranch, parseDateValue, payableOf, pendingOf, proformaState, receivedOf, regionOf, sameEmail, statusBadgeOf, visibleDocsFor
 } from '../utils';
 import ColumnPicker, { loadColumnPrefs } from './ColumnPicker';
@@ -53,6 +53,8 @@ export default function InvoiceListPage({
   // 'mine' / 'assigned' narrow further inside whatever the user can already see.
   const [ownership, setOwnership] = useState('');
   const [descFilter, setDescFilter] = useState('');
+  // Financial year: India runs April–March, the UAE closes on 31 December.
+  const [fyFilter, setFyFilter] = useState('');
   // Set when the Clients page deep-links into this list for one client.
   const [clientFilter, setClientFilter] = useState(initialClientId || '');
   // Newest first by default, matching how the list behaved before sorting existed.
@@ -236,6 +238,15 @@ export default function InvoiceListPage({
     return [...known, ...extra];
   }, [invoices, currentUser, docType]);
 
+  // Financial years that have documents, newest first, plus the current one.
+  const fyOptions = useMemo(() => {
+    const set = new Set([fyLabelOf('pune', null), fyLabelOf('dubai', null)]);
+    for (const d of visibleDocsFor(invoices, currentUser)) {
+      if (d.docType === docType && d.invoiceDate) set.add(fyLabelOf(d.branch, d.invoiceDate));
+    }
+    return [...set].sort().reverse();
+  }, [invoices, currentUser, docType]);
+
   const s = search.toLowerCase();
   // Start from the documents this user is allowed to see (based on branchAccess)
   let list = visibleDocsFor(invoices, currentUser).filter((d) => d.docType === docType);
@@ -272,6 +283,7 @@ export default function InvoiceListPage({
     list = list.filter((d) => d.clientId === clientFilter ||
       (!d.clientId && namedKey && (d.clientName || '').trim().toLowerCase() === namedKey));
   }
+  if (fyFilter) list = list.filter((d) => fyLabelOf(d.branch, d.invoiceDate) === fyFilter);
   if (descFilter) list = list.filter((d) => itemsOf(d).some((it) => (it.subType || '').trim() === descFilter));
   if (ownership === 'mine') list = list.filter((d) => sameEmail(d.createdByEmail, currentUser && currentUser.email));
   else if (ownership === 'assigned') list = list.filter((d) => sameEmail(d.assignedTo, currentUser && currentUser.email));
@@ -357,6 +369,11 @@ export default function InvoiceListPage({
         <select className="form-input" value={branch} onChange={(e) => setBranch(e.target.value)}>
           <option value="">All Branches</option>
           {BRANCH_FILTERS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
+        </select>
+        <select className="form-input" value={fyFilter} onChange={(e) => setFyFilter(e.target.value)}
+          title="India: 1 April – 31 March · UAE: 1 January – 31 December">
+          <option value="">All Financial Years</option>
+          {fyOptions.map((fy) => <option key={fy} value={fy}>FY {fy}</option>)}
         </select>
         <select className="form-input" value={descFilter} onChange={(e) => setDescFilter(e.target.value)}>
           <option value="">All Descriptions</option>

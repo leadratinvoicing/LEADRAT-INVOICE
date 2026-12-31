@@ -13,7 +13,7 @@ import { NUMBER_SERIES } from './constants';
 import {
   deepClone, fmtMoneyForRegion, formatExcelDate, invoicesForProforma, isValidEmail, MONEY_EPS,
   nextAvailableNumber, nextDocNumber, pad, proformaState, receivedOf, regionOf, round2,
-  isUaeBranch, sameEmail, seriesConfig, seriesKeyFor, uid, visibleDocsFor
+  fyLabelOf, isClosedUaeYear, isUaeBranch, sameEmail, seriesConfig, seriesKeyFor, uid, visibleDocsFor
 } from './utils';
 import { advanceCounter, findDuplicateNumber, releaseNumber, suggestDocNumber, syncCounters } from './numbering';
 import { hasMultipleClientGstins } from './clientGst';
@@ -342,6 +342,12 @@ export default function MainApp() {
       return deny(isNew ? 'create documents' : 'edit this document');
     }
     if (downloadAs && !can(mod, 'generatePdf')) return deny('generate documents');
+    // UAE books close on 31 December; back-dating into a closed year is admin-only.
+    if (isNew && isClosedUaeYear(doc.branch, doc.invoiceDate) && !(currentUser && currentUser.role === 'admin')) {
+      showToast('FY ' + fyLabelOf(doc.branch, doc.invoiceDate) + ' is closed for UAE. Only an admin can create back-dated documents.', 'error');
+      setBadField('frmInvoiceDate');
+      return;
+    }
     // Document numbers must be unique, so this read has to be confirmed by the
     // server. reloadInvoices() quietly falls back to this browser’s local copy
     // when Firestore is unreachable, and a stale copy reports a number as free —
@@ -391,7 +397,7 @@ export default function MainApp() {
       }
       // Untouched auto-fill — another session took it first. Step to the next
       // free number rather than blocking on a race the user did not cause.
-      const nextFree = suggestDocNumber(stateRef.current.numbering, latest, d.docType, d.branch);
+      const nextFree = suggestDocNumber(stateRef.current.numbering, latest, d.docType, d.branch, d.invoiceDate);
       d.invoiceNo = nextFree;
       showToast('Invoice number was bumped to ' + d.invoiceNo + ' to prevent a duplicate.', 'warn');
     }
@@ -513,7 +519,7 @@ export default function MainApp() {
           String(x.invoiceNo || '').trim().toLowerCase() === String(d.invoiceNo || '').trim().toLowerCase());
         if (holders.length > 1) {
           const taken = d.invoiceNo;
-          const free = suggestDocNumber(stateRef.current.numbering, confirmed, d.docType, d.branch);
+          const free = suggestDocNumber(stateRef.current.numbering, confirmed, d.docType, d.branch, d.invoiceDate);
           const healed = confirmed.map((x) => (x.id === d.id ? { ...x, invoiceNo: free } : x));
           await saveInvoices(healed);
           await saveNumbering(syncCounters(advanceCounter(stateRef.current.numbering, free, d.docType, d.branch), healed));

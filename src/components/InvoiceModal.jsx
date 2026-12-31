@@ -8,7 +8,8 @@ import {
 } from '../constants';
 import {
   dateToInput, fmtMoneyForRegion, itemTaxBreakdown, MONEY_EPS, nextDocNumber, proformaState,
-  isUaeBranch, regionOf, round2
+  isUaeBranch, regionOf, round2,
+  fyLabelOf, isClosedUaeYear
 } from '../utils';
 import {
   findDuplicateNumber, matchesSeriesFormat, seriesFormatHint, suggestDocNumber
@@ -64,7 +65,8 @@ function distinctLegalName(legal, client) {
 export default function InvoiceModal({
   open, initialDocType, editingDoc, prefillDoc, convertFrom, onClose, onSave, onPreview, inline
 }) {
-  const { clients, invoices, showToast, stateRef } = useApp();
+  const { clients, invoices, showToast, stateRef, currentUser } = useApp();
+  const isAdmin = !!currentUser && currentUser.role === 'admin';
   const panelRef = useRef(null);
 
   const [docType, setDocType] = useState('invoice');
@@ -74,6 +76,9 @@ export default function InvoiceModal({
   // What the form offered. Comparing against it tells us whether the number
   // was typed deliberately or simply left as the auto-fill.
   const [suggestedNo, setSuggestedNo] = useState('');
+  // True once the person types their own number, so a date or branch change
+  // no longer replaces it with a fresh suggestion.
+  const numberTypedRef = useRef(false);
   const [invoiceDate, setInvoiceDate] = useState('');
   // Set once the person picks the Invoice Date themselves (India tax invoices).
   const [invoiceDatePicked, setInvoiceDatePicked] = useState(false);
@@ -128,6 +133,7 @@ export default function InvoiceModal({
   useEffect(() => {
     if (!open) return;
     setBadField(null);
+    numberTypedRef.current = false;
 
     // `prefillDoc` seeds a NEW document (proforma → tax invoice conversion),
     // `editingDoc` loads an existing one — both populate the form identically.
@@ -219,10 +225,11 @@ export default function InvoiceModal({
   useEffect(() => {
     if (!open || isEditing) return;
     // Prefix, padding and suffix all come from Settings → Numbering & Format.
-    const next = suggestDocNumber(stateRef.current.numbering, stateRef.current.invoices, docType, branch);
-    setInvoiceNo(next);
+    // UAE numbers carry the financial year, so the invoice date picks the series.
+    const next = suggestDocNumber(stateRef.current.numbering, stateRef.current.invoices, docType, branch, invoiceDate);
+    if (!numberTypedRef.current) setInvoiceNo(next);
     setSuggestedNo(next);
-  }, [open, isEditing, docType, branch, stateRef]);
+  }, [open, isEditing, docType, branch, invoiceDate, stateRef]);
 
   // Keep the in-place editor on screen when it expands under a row near the fold.
   useEffect(() => {
@@ -327,9 +334,10 @@ export default function InvoiceModal({
   const numberEdited = trimmedNo !== suggestedNo;
   const numberClash = findDuplicateNumber(invoices, trimmedNo, editingDoc ? editingDoc.id : null);
   const numberOddFormat = !!trimmedNo && !numberClash &&
-    !matchesSeriesFormat(stateRef.current.numbering, trimmedNo, docType, branch);
+    !matchesSeriesFormat(stateRef.current.numbering, trimmedNo, docType, branch, invoiceDate);
   function useSuggestedNumber() {
-    const next = suggestDocNumber(stateRef.current.numbering, invoices, docType, branch);
+    const next = suggestDocNumber(stateRef.current.numbering, invoices, docType, branch, invoiceDate);
+    numberTypedRef.current = false;
     setInvoiceNo(next);
     setSuggestedNo(next);
     setBadField(null);
@@ -585,6 +593,13 @@ export default function InvoiceModal({
     if (saving) return;
     const doc = buildDocFromForm();
     if (!doc) return;
+    // UAE books close on 31 December: only an admin may create a document dated
+    // in a closed financial year.
+    if (!isEditing && !isAdmin && isClosedUaeYear(branch, invoiceDate)) {
+      fail('frmInvoiceDate', 'FY ' + fyLabelOf(branch, invoiceDate) + ' is closed for UAE. Use a date in FY ' +
+        fyLabelOf(branch, null) + ', or ask an admin to create this back-dated document.');
+      return;
+    }
     // India tax invoice: a payment date equal to the invoice date is often left
     // at its default by mistake. Send the person to Invoice Date, and create the
     // invoice only once they have picked that date themselves.
@@ -702,7 +717,7 @@ export default function InvoiceModal({
           </label>
           <input ref={bind('frmInvoiceNo')} type="text"
             className={cls('frmInvoiceNo') + ' convert-number' + (numberClash ? ' field-error' : '')}
-            value={invoiceNo} onChange={(e) => { setInvoiceNo(e.target.value); setBadField(null); }} />
+            value={invoiceNo} onChange={(e) => { numberTypedRef.current = true; setInvoiceNo(e.target.value); setBadField(null); }} />
           {numberClash ? (
             <div className="convert-error">
               Invoice number {trimmedNo} is already used by{' '}
@@ -713,7 +728,7 @@ export default function InvoiceModal({
           ) : numberOddFormat ? (
             <div className="convert-warn">
               ⚠ This does not follow the usual format{' '}
-              <code>{seriesFormatHint(stateRef.current.numbering, docType, branch)}</code>. Save anyway if intentional.
+              <code>{seriesFormatHint(stateRef.current.numbering, docType, branch, invoiceDate)}</code>. Save anyway if intentional.
             </div>
           ) : (
             <div className="password-hint">

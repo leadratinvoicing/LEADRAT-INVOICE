@@ -1,5 +1,21 @@
 import { NUMBER_SERIES } from './constants';
-import { formatDocNumber, pad, seriesConfig, seriesKeyFor } from './utils';
+import { fyLabelOf, formatDocNumber, isUaeBranch, pad, seriesConfig, seriesKeyFor } from './utils';
+
+const FY_IN_PREFIX = /\d{2}-\d{2}/;
+
+/**
+ * The series a document dated `date` belongs to. UAE series carry the
+ * financial year in their prefix (DSL/26-27/DB-); a document dated in another
+ * year gets that year in the prefix instead, and numbering restarts at 001.
+ */
+export function datedSeriesConfig(numbering, docType, branch, date) {
+  const cfg = seriesConfig(numbering, seriesKeyFor(docType, branch));
+  if (!isUaeBranch(branch)) return cfg;
+  const m = String(cfg.prefix || '').match(FY_IN_PREFIX);
+  const fy = fyLabelOf(branch, date);
+  if (!m || m[0] === fy) return cfg;
+  return { ...cfg, prefix: cfg.prefix.replace(FY_IN_PREFIX, fy), next: 1, otherYear: true };
+}
 
 /* ============================================================
    DOCUMENT NUMBERING
@@ -34,8 +50,8 @@ function usedNumberSet(invoices, excludeId) {
  * Returns `{ counter, number }` — the sequence integer and the formatted
  * document number — so callers can show one and store the other.
  */
-export function nextFreeNumber(numbering, invoices, seriesKey, startFrom) {
-  const cfg = seriesConfig(numbering, seriesKey);
+export function nextFreeNumber(numbering, invoices, seriesKey, startFrom, cfgOverride) {
+  const cfg = cfgOverride || seriesConfig(numbering, seriesKey);
   const used = usedNumberSet(invoices);
   let counter = Math.max(1, parseInt(startFrom, 10) || cfg.next || 1);
   // A deleted number at the top of the series is offered again: never start
@@ -54,8 +70,9 @@ export function nextFreeNumber(numbering, invoices, seriesKey, startFrom) {
 }
 
 /** The next free number for a document type + branch, as a formatted string. */
-export function suggestDocNumber(numbering, invoices, docType, branch) {
-  return nextFreeNumber(numbering, invoices, seriesKeyFor(docType, branch)).number;
+export function suggestDocNumber(numbering, invoices, docType, branch, date) {
+  const cfg = datedSeriesConfig(numbering, docType, branch, date);
+  return nextFreeNumber(numbering, invoices, seriesKeyFor(docType, branch), null, cfg).number;
 }
 
 /**
@@ -210,8 +227,8 @@ export function repairOverlappedCounters(numbering, invoices) {
 }
 
 /** Does this number follow the configured shape for its series? */
-export function matchesSeriesFormat(numbering, invoiceNo, docType, branch) {
-  const cfg = seriesConfig(numbering, seriesKeyFor(docType, branch));
+export function matchesSeriesFormat(numbering, invoiceNo, docType, branch, date) {
+  const cfg = datedSeriesConfig(numbering, docType, branch, date);
   const inv = String(invoiceNo || '').trim();
   if (!inv.toLowerCase().startsWith(String(cfg.prefix || '').toLowerCase())) return false;
   const rest = inv.substring(cfg.prefix.length);
@@ -220,8 +237,8 @@ export function matchesSeriesFormat(numbering, invoiceNo, docType, branch) {
 }
 
 /** A human description of the expected shape, for the format warning. */
-export function seriesFormatHint(numbering, docType, branch) {
-  const cfg = seriesConfig(numbering, seriesKeyFor(docType, branch));
+export function seriesFormatHint(numbering, docType, branch, date) {
+  const cfg = datedSeriesConfig(numbering, docType, branch, date);
   return cfg.prefix + 'n'.repeat(cfg.pad) + cfg.suffix;
 }
 

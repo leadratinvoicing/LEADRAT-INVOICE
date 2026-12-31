@@ -171,6 +171,36 @@ export function parseDateValue(s) {
   return isNaN(d.getTime()) ? null : d.getTime();
 }
 
+/* ============================================================
+   FINANCIAL YEARS
+   India runs April → March. The UAE entity closes its books on 31 December,
+   so calendar year 2026 is its FY 26-27 and 2027 its FY 27-28.
+   ============================================================ */
+const yy = (n) => String(((n % 100) + 100) % 100).padStart(2, '0');
+
+/** The year the financial year containing `date` starts in, for a branch. */
+export function fyStartYear(branch, date) {
+  const t = parseDateValue(date);
+  const d = t === null ? new Date() : new Date(t);
+  if (isUaeBranch(branch)) return d.getFullYear();
+  return d.getMonth() < 3 ? d.getFullYear() - 1 : d.getFullYear();
+}
+
+/** "26-27" style label of the financial year a date falls in. */
+export function fyLabelOf(branch, date) {
+  const y = fyStartYear(branch, date);
+  return yy(y) + '-' + yy(y + 1);
+}
+
+/**
+ * A UAE document dated in a financial year that has already closed. Only an
+ * admin may create one; everyone else works in the current year.
+ */
+export function isClosedUaeYear(branch, date) {
+  if (!isUaeBranch(branch) || !date) return false;
+  return fyStartYear(branch, date) < fyStartYear(branch, null);
+}
+
 export function dateToInput(s) {
   if (!s) return '';
   if (s.includes('-') && s.length === 10) return s;
