@@ -69,6 +69,8 @@ export default function MainApp() {
   const [clientRegionFilter, setClientRegionFilter] = useState('');
   // Set when the Clients page opens a list narrowed to one client's documents.
   const [docClientFilter, setDocClientFilter] = useState('');
+  // Set when a proforma total card opens the tax invoices raised from those proformas.
+  const [docExtraFilter, setDocExtraFilter] = useState(null);
 
   // `prefill` seeds a new document from an existing one and `convertFrom` is the
   // proforma being reconciled — both empty for a plain new/edit.
@@ -164,7 +166,7 @@ export default function MainApp() {
    * `region` narrows a document list to India (Pune + Bengaluru) or Dubai, so a
    * dashboard card opened from the Dubai tab lands on Dubai documents only.
    */
-  const navigate = useCallback(async (next, filter, region, clientId) => {
+  const navigate = useCallback(async (next, filter, region, clientId, extra) => {
     if (!userCanAccess(next)) {
       showToast('You do not have permission to access this section', 'error');
       return;
@@ -174,6 +176,7 @@ export default function MainApp() {
       setInvoiceStatusFilter(next === 'invoices' ? (filter || '') : '');
       setDocRegionFilter(region || '');
       setDocClientFilter(clientId || '');
+      setDocExtraFilter(extra || null);
     } else if (next === 'clients') setClientRegionFilter(filter || '');
     // Refresh shared data so this tab sees anything created in other sessions.
     try {
@@ -1200,6 +1203,8 @@ export default function MainApp() {
             initialStatus={page === 'invoices' ? invoiceStatusFilter : ''}
             initialRegion={docRegionFilter}
             initialClientId={docClientFilter}
+            initialProformaIds={docExtraFilter && docExtraFilter.proformaIds}
+            onNavigate={navigate}
             onNew={openInvoiceForm}
             onPreview={previewDocument}
             onEdit={editInvoice}

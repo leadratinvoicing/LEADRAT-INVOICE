@@ -34,11 +34,12 @@ function mainItemOf(d) {
  */
 const BRANCH_FILTERS = [
   { value: 'india', label: '🇮🇳 India (Pune + Bengaluru)' },
+  { value: 'uae', label: '🇦🇪 UAE (Dubai + Abu Dhabi)' },
   ...BRANCHES.map((b) => ({ value: b.value, label: b.label }))
 ];
 
 export default function InvoiceListPage({
-  docType, initialStatus, initialRegion, initialClientId, onNew, onEdit, onDelete, onPreview, onDownload,
+  docType, initialStatus, initialRegion, initialClientId, initialRange, initialProformaIds, onNavigate, onNew, onEdit, onDelete, onPreview, onDownload,
   onDownloadPdf, onExport, onConvert, onAssign, can, editingId, editor
 }) {
   const { invoices, clients, users, currentUser } = useApp();
@@ -46,7 +47,9 @@ export default function InvoiceListPage({
   const [status, setStatus] = useState(initialStatus || '');
   const [branch, setBranch] = useState(initialRegion || '');
   // Invoice-date window — both bounds optional, empty means all time.
-  const [range, setRange] = useState({ from: '', to: '' });
+  const [range, setRange] = useState(initialRange || { from: '', to: '' });
+  // Set when a proforma total card opens the tax invoices raised from those proformas.
+  const [proformaIds, setProformaIds] = useState(initialProformaIds || null);
   // 'mine' / 'assigned' narrow further inside whatever the user can already see.
   const [ownership, setOwnership] = useState('');
   const [descFilter, setDescFilter] = useState('');
@@ -218,6 +221,8 @@ export default function InvoiceListPage({
   useEffect(() => { setStatus(initialStatus || ''); }, [initialStatus]);
   useEffect(() => { setBranch(initialRegion || ''); }, [initialRegion]);
   useEffect(() => { setClientFilter(initialClientId || ''); }, [initialClientId]);
+  useEffect(() => { setRange(initialRange || { from: '', to: '' }); }, [initialRange]);
+  useEffect(() => { setProformaIds(initialProformaIds || null); }, [initialProformaIds]);
 
   // Description choices: the standard sub-types plus any others already used.
   const descOptions = useMemo(() => {
@@ -248,11 +253,18 @@ export default function InvoiceListPage({
     list = list.filter((d) => {
       const key = statusBadgeOf(d, invoices).key;
       if (status === 'due') return key === 'due' || key === 'partial';
+      // Proformas with money still to come in, invoiced or not.
+      if (status === 'open') return key !== 'invoiced';
       return key === status;
     });
   }
   // 'india' is the two Indian branches together; anything else is a single branch.
+  if (proformaIds) {
+    const ids = new Set(proformaIds);
+    list = list.filter((d) => ids.has(d.sourceProformaId));
+  }
   if (branch === 'india') list = list.filter((d) => !isUaeBranch(d.branch));
+  else if (branch === 'uae') list = list.filter((d) => isUaeBranch(d.branch));
   else if (branch) list = list.filter((d) => d.branch === branch);
   if (clientFilter) {
     const named = (clients.find((c) => c.id === clientFilter) || {}).name || '';
@@ -338,6 +350,7 @@ export default function InvoiceListPage({
               <option value="partial">Part Invoiced</option>
               <option value="awaiting">Awaiting Payment</option>
               <option value="invoiced">Invoiced</option>
+              <option value="open">Payment still due</option>
             </>
           )}
         </select>
@@ -364,6 +377,16 @@ export default function InvoiceListPage({
         />
       </div>
 
+      {proformaIds && (
+        <div className="client-filter-chip">
+          <span>
+            Showing the tax invoices raised from <strong>{proformaIds.length}</strong> selected proforma{proformaIds.length === 1 ? '' : 's'}
+            {' '}· {list.length} invoice{list.length === 1 ? '' : 's'}
+          </span>
+          <button type="button" onClick={() => setProformaIds(null)}>✕ Show all</button>
+        </div>
+      )}
+
       {clientFilter && (
         <div className="client-filter-chip">
           <span>
@@ -389,38 +412,44 @@ export default function InvoiceListPage({
           ' raised · ' + billedText}
       />
 
-      {rangeActive && regionTotals.map((r) => (
-        <div className="range-totals" key={r.key}>
-          <div className="range-total region">
-            <span>{r.label}</span>
-            <strong>{r.count} {isInvoice ? 'invoice' : 'proforma'}{r.count === 1 ? '' : 's'}</strong>
+      {rangeActive && regionTotals.map((r) => {
+        // Each card narrows the list to what it counts; Received on proformas
+        // opens the tax invoices that brought that money in.
+        const regionValue = r.key === 'india' ? 'india' : 'uae';
+        const showHere = (nextStatus) => { setBranch(regionValue); setStatus(nextStatus); };
+        const openReceived = () => {
+          if (isInvoice) return showHere('paid');
+          if (!onNavigate) return;
+          const ids = list.filter((d) => regionOf(d.branch) === r.key).map((d) => d.id);
+          onNavigate('invoices', '', regionValue, '', { proformaIds: ids });
+        };
+        const Card = ({ cls, label, value, onClick, title }) => (
+          <button type="button" className={'range-total clickable' + (cls ? ' ' + cls : '')} onClick={onClick} title={title}>
+            <span>{label}</span>
+            <strong>{value}</strong>
+          </button>
+        );
+        return (
+          <div className="range-totals" key={r.key}>
+            <Card cls="region" label={r.label}
+              value={r.count + ' ' + (isInvoice ? 'invoice' : 'proforma') + (r.count === 1 ? '' : 's')}
+              onClick={() => showHere('')} title={'Show only ' + r.label + ' ' + (isInvoice ? 'tax invoices' : 'proformas')} />
+            <Card label="Total Value" value={r.money(r.total)} onClick={() => showHere('')}
+              title={'Show only ' + r.label + ' ' + (isInvoice ? 'tax invoices' : 'proformas')} />
+            {r.deduction > MONEY_EPS && (
+              <>
+                <Card label="Discounts / Deductions" value={'− ' + r.money(r.deduction)} onClick={() => showHere('')} />
+                <Card label="Net Amount Due" value={r.money(r.net)} onClick={() => showHere('')} />
+              </>
+            )}
+            <Card cls="good" label="Received" value={r.money(r.received)} onClick={openReceived}
+              title={isInvoice ? 'Show cleared tax invoices' : 'Open the tax invoices raised from these proformas'} />
+            <Card cls="warn" label="Pending" value={r.money(r.pending)}
+              onClick={() => showHere(isInvoice ? 'due' : 'open')}
+              title={isInvoice ? 'Show invoices with a balance due' : 'Show proformas with payment still due'} />
           </div>
-          <div className="range-total">
-            <span>Total Value</span>
-            <strong>{r.money(r.total)}</strong>
-          </div>
-          {r.deduction > MONEY_EPS && (
-            <>
-              <div className="range-total">
-                <span>Discounts / Deductions</span>
-                <strong>− {r.money(r.deduction)}</strong>
-              </div>
-              <div className="range-total">
-                <span>Net Amount Due</span>
-                <strong>{r.money(r.net)}</strong>
-              </div>
-            </>
-          )}
-          <div className="range-total good">
-            <span>Received</span>
-            <strong>{r.money(r.received)}</strong>
-          </div>
-          <div className="range-total warn">
-            <span>Pending</span>
-            <strong>{r.money(r.pending)}</strong>
-          </div>
-        </div>
-      ))}
+        );
+      })}
 
       <div className="table-wrap">
         <table>
