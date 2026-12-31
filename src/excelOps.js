@@ -200,3 +200,35 @@ export function pickCol(row, ...keys) {
   }
   return '';
 }
+
+/* ============================================================
+   TAX FILING — download the tab as a sheet, upload it back filled in
+   ============================================================ */
+
+/** A spreadsheet date cell (Date, Excel serial, dd/mm/yyyy or yyyy-mm-dd) as YYYY-MM-DD, or ''. */
+export function sheetDateToIso(v) {
+  if (v === null || v === undefined || v === '') return '';
+  const p2 = (n) => String(n).padStart(2, '0');
+  const fromDate = (d) => (isNaN(d.getTime()) ? '' : d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()));
+  if (v instanceof Date) return fromDate(v);
+  if (typeof v === 'number') {
+    const c = XLSX.SSF.parse_date_code(v);
+    return c ? c.y + '-' + p2(c.m) + '-' + p2(c.d) : '';
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return m[1] + '-' + p2(m[2]) + '-' + p2(m[3]);
+  m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+  if (m) return m[3] + '-' + p2(m[2]) + '-' + p2(m[1]);
+  return '';
+}
+
+/** Write one Tax Filing tab to an .xlsx; the same sheet is the upload template. */
+export function exportFilingSheet(rows, sheetName, filename) {
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = Object.keys(rows[0] || { a: 1 }).map((k) => ({ wch: Math.max(12, k.length + 2) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  saveAs(new Blob([out], { type: 'application/octet-stream' }), filename);
+}

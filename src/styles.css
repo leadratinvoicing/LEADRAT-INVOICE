@@ -440,3 +440,7 @@ tr.client-docs-row>td{padding:0;background:#F9FAFB;border-bottom:2px solid var(-
 .range-total.warn strong{color:#B45309}
 .range-total.clickable{text-align:left;cursor:pointer;font:inherit;transition:border-color 0.15s,box-shadow 0.15s}
 .range-total.clickable:hover{border-color:var(--brand);box-shadow:0 2px 8px rgba(0,0,0,0.06)}
+.filing-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--border);border-radius:10px;padding:8px 14px;margin-bottom:12px;font-size:10.8px}
+.filing-actions label{display:flex;align-items:center;gap:6px;color:var(--muted)}
+.filing-actions .form-input{width:auto;padding:6px 10px}
+.filing-date{width:auto;min-width:140px;padding:5px 8px;font-size:10.4px}

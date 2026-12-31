@@ -78,7 +78,10 @@ export default function Dashboard({ onOpenTds, onViewUser, onNavigate, onDownloa
   const totalNet = inv.reduce((s, d) => s + (+d.netAmount || 0), 0);
 
   // TDS is India-specific — there is no TDS mechanism under UAE VAT.
-  const showTds = region !== 'dubai';
+  // Only for people allowed into Tax Filing, where TDS is managed.
+  const canFiling = !!currentUser && (currentUser.role === 'admin' ||
+    !!((currentUser.permissions || {}).filing || {}).view);
+  const showTds = region !== 'dubai' && canFiling;
   const tdsRecords = inv.map((d) => {
     const rate = +d.tdsRate || 0;
     return { amt: (+d.netAmount || 0) * rate / 100, status: d.tdsStatus || 'pending' };
@@ -130,7 +133,7 @@ export default function Dashboard({ onOpenTds, onViewUser, onNavigate, onDownloa
       value: money(totalTdsExpected),
       meta: money(totalTdsPending) + ' pending · click to manage',
       cls: 'due',
-      onClick: onOpenTds
+      onClick: () => onNavigate('filing', 'tds')
     });
   }
   stats.push({

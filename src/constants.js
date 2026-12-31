@@ -92,6 +92,7 @@ export const REGION_TABS = [
 export const PERMISSION_MODULES = [
   { key: 'invoices', label: 'Tax Invoices', actions: ['view', 'create', 'edit', 'delete', 'export', 'generatePdf', 'assign'] },
   { key: 'proforma', label: 'Proforma Invoices', actions: ['view', 'create', 'edit', 'delete', 'export', 'generatePdf', 'assign'] },
+  { key: 'filing', label: 'Tax Filing (VAT / GST / TDS)', actions: ['view', 'edit'] },
   { key: 'clients', label: 'Clients', actions: ['view', 'create', 'edit', 'delete'] },
   { key: 'import', label: 'Bulk Import', actions: ['view', 'import', 'downloadTemplate'] },
   { key: 'settings', label: 'Settings', actions: ['view', 'editProfile', 'changePassword'] }
@@ -130,6 +131,7 @@ export const DEFAULT_DEPT_PERMISSIONS = {
   Sales: {
     invoices: { view: true, create: true, edit: true, delete: false, export: true, generatePdf: true, assign: true },
     proforma: { view: true, create: true, edit: true, delete: false, export: true, generatePdf: true, assign: true },
+    filing: { view: false, edit: false },
     clients: { view: true, create: true, edit: true, delete: false },
     import: { view: true, import: true, downloadTemplate: true },
     settings: { view: true, editProfile: true, changePassword: true }
@@ -137,6 +139,7 @@ export const DEFAULT_DEPT_PERMISSIONS = {
   Development: {
     invoices: { view: true, create: false, edit: false, delete: false, export: true, generatePdf: true, assign: false },
     proforma: { view: true, create: false, edit: false, delete: false, export: true, generatePdf: true, assign: false },
+    filing: { view: false, edit: false },
     clients: { view: true, create: false, edit: false, delete: false },
     import: { view: false, import: false, downloadTemplate: false },
     settings: { view: true, editProfile: true, changePassword: true }
@@ -144,6 +147,7 @@ export const DEFAULT_DEPT_PERMISSIONS = {
   HR: {
     invoices: { view: false, create: false, edit: false, delete: false, export: false, generatePdf: false, assign: false },
     proforma: { view: false, create: false, edit: false, delete: false, export: false, generatePdf: false, assign: false },
+    filing: { view: false, edit: false },
     clients: { view: false, create: false, edit: false, delete: false },
     import: { view: false, import: false, downloadTemplate: false },
     settings: { view: true, editProfile: true, changePassword: true }
@@ -151,6 +155,7 @@ export const DEFAULT_DEPT_PERMISSIONS = {
   'Customer Success': {
     invoices: { view: true, create: true, edit: true, delete: false, export: true, generatePdf: true, assign: true },
     proforma: { view: true, create: true, edit: true, delete: false, export: true, generatePdf: true, assign: true },
+    filing: { view: false, edit: false },
     clients: { view: true, create: true, edit: true, delete: false },
     import: { view: true, import: false, downloadTemplate: true },
     settings: { view: true, editProfile: true, changePassword: true }
@@ -158,6 +163,7 @@ export const DEFAULT_DEPT_PERMISSIONS = {
   Operations: {
     invoices: { view: true, create: true, edit: true, delete: false, export: true, generatePdf: true, assign: true },
     proforma: { view: true, create: true, edit: true, delete: false, export: true, generatePdf: true, assign: true },
+    filing: { view: true, edit: false },
     clients: { view: true, create: true, edit: true, delete: true },
     import: { view: true, import: true, downloadTemplate: true },
     settings: { view: true, editProfile: true, changePassword: true }
@@ -165,6 +171,7 @@ export const DEFAULT_DEPT_PERMISSIONS = {
   Finance: {
     invoices: { view: true, create: true, edit: true, delete: true, export: true, generatePdf: true, assign: true },
     proforma: { view: true, create: true, edit: true, delete: true, export: true, generatePdf: true, assign: true },
+    filing: { view: true, edit: true },
     clients: { view: true, create: true, edit: true, delete: true },
     import: { view: true, import: true, downloadTemplate: true },
     settings: { view: true, editProfile: true, changePassword: true }
@@ -179,6 +186,7 @@ export const DEFAULT_DEPT_PERMISSIONS = {
 export const MINIMAL_PERMISSIONS = {
   invoices: { view: false, create: false, edit: false, delete: false, export: false, generatePdf: false, assign: false },
   proforma: { view: false, create: false, edit: false, delete: false, export: false, generatePdf: false, assign: false },
+  filing: { view: false, edit: false },
   clients: { view: false, create: false, edit: false, delete: false },
   import: { view: false, import: false, downloadTemplate: false },
   settings: { view: true, editProfile: true, changePassword: true }

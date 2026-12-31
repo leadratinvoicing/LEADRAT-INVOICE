@@ -35,6 +35,7 @@ import ConvertModal from './components/ConvertModal';
 import ForcePasswordModal from './components/ForcePasswordModal';
 import UserDetailsModal from './components/UserDetailsModal';
 import TdsModal from './components/TdsModal';
+import FilingPage from './components/FilingPage';
 import DocumentPreviewModal from './components/DocumentPreviewModal';
 import AppTour from './components/AppTour';
 import { stepsFor } from './tour';
@@ -43,6 +44,7 @@ const NAV = [
   { page: 'dashboard', label: 'Dashboard', perm: 'dashboard' },
   { page: 'invoices', label: 'Invoices', perm: 'invoices' },
   { page: 'proforma', label: 'Proforma', perm: 'proforma' },
+  { page: 'filing', label: 'Tax Filing', perm: 'filing' },
   { page: 'clients', label: 'Clients', perm: 'clients' },
   { page: 'import', label: 'Bulk Import', perm: 'import' },
   { page: 'users', label: 'Users & Permissions', perm: 'admin_only' },
@@ -71,6 +73,8 @@ export default function MainApp() {
   const [docClientFilter, setDocClientFilter] = useState('');
   // Set when a proforma total card opens the tax invoices raised from those proformas.
   const [docExtraFilter, setDocExtraFilter] = useState(null);
+  // Which Tax Filing tab a link opens on.
+  const [filingTab, setFilingTab] = useState('');
 
   // `prefill` seeds a new document from an existing one and `convertFrom` is the
   // proforma being reconciled — both empty for a plain new/edit.
@@ -178,12 +182,13 @@ export default function MainApp() {
       setDocClientFilter(clientId || '');
       setDocExtraFilter(extra || null);
     } else if (next === 'clients') setClientRegionFilter(filter || '');
+    else if (next === 'filing') setFilingTab(filter || '');
     // Refresh shared data so this tab sees anything created in other sessions.
     try {
       if (next === 'audit') await resyncAll();
       if (next === 'users') await Promise.all([reloadUsers(), reloadRoles()]);
       else if (next === 'dashboard') await Promise.all([reloadUsers(), reloadRoles(), reloadInvoices(), reloadClients()]);
-      else if (next === 'invoices' || next === 'proforma') await Promise.all([reloadInvoices(), reloadClients()]);
+      else if (next === 'invoices' || next === 'proforma' || next === 'filing') await Promise.all([reloadInvoices(), reloadClients()]);
       else if (next === 'clients') await reloadClients();
     } catch (e) { console.warn('Refresh failed', e); }
   }, [userCanAccess, showToast, reloadUsers, reloadRoles, reloadInvoices, reloadClients, resyncAll]);
@@ -1116,6 +1121,18 @@ export default function MainApp() {
     logActivity('tds_updated', { count: ids.length });
   }
 
+  /* ---------------- TAX FILING ---------------- */
+  async function saveFilingChanges(changes, label) {
+    const ids = Object.keys(changes);
+    if (!ids.length) return;
+    if (!can('filing', 'edit')) return deny('update tax filing');
+    await updateInvoices((latest) => latest.map((inv) => (changes[inv.id]
+      ? { ...inv, ...changes[inv.id], updatedAt: new Date().toISOString() }
+      : inv)));
+    showToast(label + ': updated ' + ids.length + ' invoice' + (ids.length > 1 ? 's' : ''));
+    logActivity('tax_filing_updated', { section: label, count: ids.length });
+  }
+
   /* ---------------- RENDER ---------------- */
   const navVisible = (item) => {
     if (item.perm === 'admin_only') return isAdmin;
@@ -1263,6 +1280,7 @@ export default function MainApp() {
             onCreate={() => setCreateUserOpen(true)}
           />
         )}
+        {page === 'filing' && <FilingPage key={filingTab || 'filing'} initialTab={filingTab} onSave={saveFilingChanges} canEdit={can('filing', 'edit')} />}
         {page === 'audit' && <AuditLogPage />}
         {page === 'settings' && <SettingsPage />}
       </div>
