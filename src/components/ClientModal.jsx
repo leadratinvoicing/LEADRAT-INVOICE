@@ -79,7 +79,8 @@ export default function ClientModal({ open, editingClient, onClose, onSave }) {
 
   async function save() {
     if (saving) return;
-    const n = name.trim();
+    // Client details are always kept in capitals.
+    const n = name.trim().toUpperCase();
     const em = email.trim(), ph = phone.trim();
     if (!n) return fail('cltName', 'Client name is required');
 
@@ -105,15 +106,15 @@ export default function ClientModal({ open, editingClient, onClose, onSave }) {
     try {
       await onSave({
         name: n,
-        legalName: legalName.trim(),
+        legalName: legalName.trim().toUpperCase(),
         city: cityValue,
         email: em,
         phone: ph,
         // The default is mirrored onto the flat fields so every existing reader
         // — lists, search, exports, older documents — keeps working unchanged.
-        address: primary.address,
+        address: String(primary.address || '').toUpperCase(),
         gstin: primary.gstin,
-        gstRegistrations: cleaned
+        gstRegistrations: cleaned.map((r) => ({ ...r, address: String(r.address || '').toUpperCase() }))
       });
     } catch (e) {
       // Context shows the error and restores the previous list.
@@ -135,12 +136,12 @@ export default function ClientModal({ open, editingClient, onClose, onSave }) {
       <div className="form-group">
         <label className="form-label">Client Name <span className="req">*</span></label>
         <input ref={bind('cltName')} type="text" className={cls('cltName')}
-          value={name} onChange={(e) => { setName(e.target.value); setBadField(null); }} />
+          value={name} onChange={(e) => { setName(e.target.value.toUpperCase()); setBadField(null); }} />
       </div>
       <div className="form-group">
         <label className="form-label">Legal Name</label>
         <input type="text" className="form-input" placeholder="Registered legal name (optional)"
-          value={legalName} onChange={(e) => setLegalName(e.target.value)} />
+          value={legalName} onChange={(e) => setLegalName(e.target.value.toUpperCase())} />
       </div>
       <div className="form-group">
         <label className="form-label">City</label>
@@ -233,7 +234,7 @@ export default function ClientModal({ open, editingClient, onClose, onSave }) {
           <div className="form-group" style={{ marginBottom: 0 }}>
             <label className="form-label">Billing Address <span className="req">*</span></label>
             <textarea className="form-input" rows={3}
-              value={r.address} onChange={(e) => updateReg(r.id, 'address', e.target.value)} />
+              value={r.address} onChange={(e) => updateReg(r.id, 'address', e.target.value.toUpperCase())} />
             <div className="password-hint">Printed as the Bill To address on documents using this GSTIN</div>
           </div>
           {i === 0 && regs.length === 1 && (

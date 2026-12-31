@@ -415,6 +415,8 @@ export default function InvoiceModal({
    * saved as a new client. Names are matched case-insensitively.
    */
   function onClientNameTyped(raw) {
+    // Client details are always kept in capitals.
+    raw = String(raw || '').toUpperCase();
     setClientName(raw);
     setBadField(null);
     const key = raw.trim().toLowerCase();
@@ -554,11 +556,11 @@ export default function InvoiceModal({
       // already stored above, so the document stays correct even if the
       // client record is edited later.
       clientGstRegistrationId: clientGstId || null,
-      clientName: clientName.trim(),
-      clientAddress: clientAddr.trim(),
+      clientName: clientName.trim().toUpperCase(),
+      clientAddress: clientAddr.trim().toUpperCase(),
       gstApplicable: gstApplicable === 'no' ? 'no' : 'yes',
       clientGstin: gstApplicable === 'no' ? '' : clientGstin.trim().toUpperCase(),
-      clientLegalName: gstApplicable === 'no' ? '' : clientLegalName.trim(),
+      clientLegalName: gstApplicable === 'no' ? '' : clientLegalName.trim().toUpperCase(),
       hsn: isDubai ? '' : (hsn.trim() || '997331'),
       items: finalItems,
       // Top-level fields mirror the FIRST item for backward-compat
@@ -814,7 +816,7 @@ export default function InvoiceModal({
         <div className="form-group form-grid-full">
           <label className="form-label">Address <span className="req">*</span></label>
           <textarea ref={bind('frmClientAddr')} className={cls('frmClientAddr')} rows={2}
-            value={clientAddr} onChange={(e) => { setClientAddr(e.target.value); setBadField(null); }} />
+            value={clientAddr} onChange={(e) => { setClientAddr(e.target.value.toUpperCase()); setBadField(null); }} />
         </div>
         <div className="form-group">
           <label className="form-label">
@@ -863,7 +865,7 @@ export default function InvoiceModal({
             <div className="form-group">
               <label className="form-label">Legal Name</label>
               <input type="text" className="form-input" placeholder="Registered legal name (optional)"
-                value={clientLegalName} onChange={(e) => setClientLegalName(e.target.value)} />
+                value={clientLegalName} onChange={(e) => setClientLegalName(e.target.value.toUpperCase())} />
               <div className="password-hint">
                 Optional · if entered, shown in invoice after {taxIdLabel} as (Legal Name). Leave blank if not applicable.
               </div>
