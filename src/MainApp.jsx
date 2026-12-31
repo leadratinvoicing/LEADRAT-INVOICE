@@ -441,6 +441,7 @@ export default function MainApp() {
           legalName: d.clientLegalName || d.clientName,
           address: d.clientAddress,
           gstin: d.clientGstin,
+          gstAvailable: d.clientGstin ? 'yes' : 'no',
           createdAt: new Date().toISOString()
         };
         clientList = [...clientList, newClient];

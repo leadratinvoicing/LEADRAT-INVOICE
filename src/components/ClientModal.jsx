@@ -19,6 +19,8 @@ export default function ClientModal({ open, editingClient, onClose, onSave }) {
   // A client may be registered under more than one GSTIN, each with its own
   // billing address. Seeded from the single pair older records carry.
   const [regs, setRegs] = useState([]);
+  // 'no' for a client not registered under GST: only a billing address is kept.
+  const [gstAvailable, setGstAvailable] = useState('yes');
   const [badField, setBadField] = useState(null);
   const [saving, setSaving] = useState(false);
 
@@ -44,7 +46,10 @@ export default function ClientModal({ open, editingClient, onClose, onSave }) {
     }
     setEmail(c?.email || '');
     setPhone(c?.phone || '');
-    setRegs(clientGstins(c || {}));
+    const list = clientGstins(c || {});
+    setRegs(list);
+    // Older records carry no flag: a saved client without any GSTIN is "No".
+    setGstAvailable(c?.gstAvailable || (c && !list.some((r) => String(r.gstin || '').trim()) ? 'no' : 'yes'));
   }, [open, editingClient]);
 
   function fail(field, msg) {
@@ -90,8 +95,14 @@ export default function ClientModal({ open, editingClient, onClose, onSave }) {
       return fail('cltCityOther', 'Please specify the city');
     }
 
-    const gstError = validateClientGstins(regs);
-    if (gstError) return showToast(gstError, 'error');
+    const noGst = gstAvailable === 'no';
+    const noGstAddress = String((regs[0] && regs[0].address) || '').trim().toUpperCase();
+    if (noGst) {
+      if (!noGstAddress) return fail('cltAddress', 'Billing address is required');
+    } else {
+      const gstError = validateClientGstins(regs);
+      if (gstError) return showToast(gstError, 'error');
+    }
 
     // Email and contact are optional, but must be sane when filled in.
     if (em && !isValidEmail(em)) return fail('cltEmail', 'Enter a valid email address');
@@ -99,7 +110,9 @@ export default function ClientModal({ open, editingClient, onClose, onSave }) {
       return fail('cltPhone', 'Contact number must be 7–15 digits (country code allowed)');
     }
 
-    const cleaned = normaliseClientGstins(regs);
+    const cleaned = noGst
+      ? [{ id: (regs[0] && regs[0].id) || 'primary', label: 'Primary', gstin: '', address: noGstAddress, isDefault: true }]
+      : normaliseClientGstins(regs);
     const primary = cleaned.find((r) => r.isDefault) || cleaned[0];
 
     setSaving(true);
@@ -113,7 +126,8 @@ export default function ClientModal({ open, editingClient, onClose, onSave }) {
         // The default is mirrored onto the flat fields so every existing reader
         // — lists, search, exports, older documents — keeps working unchanged.
         address: String(primary.address || '').toUpperCase(),
-        gstin: primary.gstin,
+        gstin: noGst ? '' : primary.gstin,
+        gstAvailable: noGst ? 'no' : 'yes',
         gstRegistrations: cleaned.map((r) => ({ ...r, address: String(r.address || '').toUpperCase() }))
       });
     } catch (e) {
@@ -180,6 +194,29 @@ export default function ClientModal({ open, editingClient, onClose, onSave }) {
       </div>
 
       <hr className="section-divider" />
+      <div className="form-group">
+        <label className="form-label">Is GST Available? <span className="req">*</span></label>
+        <select className="form-input" value={gstAvailable} onChange={(e) => { setGstAvailable(e.target.value); setBadField(null); }}>
+          <option value="yes">Yes — client has a GSTIN</option>
+          <option value="no">No — client is not registered under GST</option>
+        </select>
+      </div>
+
+      {gstAvailable === 'no' ? (
+        <div className="form-group">
+          <label className="form-label">Billing Address <span className="req">*</span></label>
+          <textarea ref={bind('cltAddress')} className={cls('cltAddress')} rows={3}
+            value={(regs[0] && regs[0].address) || ''}
+            onChange={(e) => {
+              const v = e.target.value.toUpperCase();
+              setBadField(null);
+              setRegs((list) => (list.length
+                ? list.map((r, i) => (i === 0 ? { ...r, address: v } : r))
+                : [{ id: 'primary', label: 'Primary', gstin: '', address: v, isDefault: true }]));
+            }} />
+          <div className="password-hint">Printed as the Bill To address. Documents for this client show GSTIN as not available.</div>
+        </div>
+      ) : (<>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
         <div className="card-title" style={{ marginBottom: 0 }}>GSTIN &amp; Billing Address</div>
         <button
@@ -244,6 +281,7 @@ export default function ClientModal({ open, editingClient, onClose, onSave }) {
           )}
         </div>
       ))}
+      </>)}
     </Modal>
   );
 }

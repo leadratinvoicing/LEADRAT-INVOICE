@@ -399,6 +399,8 @@ export default function InvoiceModal({
     setClientAddr(String((reg && reg.address) || c.address || '').toUpperCase());
     setClientGstin((reg && reg.gstin) || c.gstin || '');
     if ((reg && reg.gstin) || c.gstin) setGstApplicable('yes');
+    // A client saved as "GST not available" bills without a GSTIN.
+    if (c.gstAvailable === 'no') { setGstApplicable('no'); setClientGstin(''); }
   }
 
   function onClientSelect(id) {
