@@ -11,3 +11,11 @@ createRoot(document.getElementById('root')).render(
     </AppProvider>
   </React.StrictMode>
 );
+
+// Installable app (PWA). Registered on the built site only — in development the
+// service worker would get in the way of instant reloads.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('[pwa] service worker not registered', e));
+  });
+}
